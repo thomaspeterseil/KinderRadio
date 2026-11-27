@@ -1,3 +1,4 @@
+#include "stream_connection.h"
 /*
  * Audio.h
  *
@@ -12,6 +13,7 @@
 #pragma once
 #pragma GCC optimize ("Ofast")
 #include <vector>
+#include <atomic>
 #include <Arduino.h>
 #include <libb64/cencode.h>
 #include <esp32-hal-log.h>
@@ -20,6 +22,7 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <vector>
+#include <atomic>
 //TODO
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wcpp"
@@ -176,11 +179,17 @@ class Audio : private AudioBuffer{
 public:
     Audio(bool internalDAC = false, uint8_t channelEnabled = 3, uint8_t i2sPort = I2S_NUM_0); // #99
     ~Audio();
+    uint32_t liveUnderruns=0,liveTargetBytes=0,streamCapacity=0,streamBuffered=0,streamTarget=0;
     void setBufsize(int rambuf_sz, int psrambuf_sz);
     bool connecttohost(const char* host, const char* user = "", const char* pwd = "");
     bool connecttospeech(const char* speech, const char* lang);
     bool connecttomarytts(const char* speech, const char* lang, const char* voice);
     bool connecttoFS(fs::FS &fs, const char* path, uint32_t resumeFilePos = 0);
+    bool beginGrowingFile(fs::FS& fs,const char* path,uint32_t published,uint32_t expected);
+    bool publishGrowingFile(uint32_t published);
+    bool finishGrowingFile(const char* finalPath);
+    bool growingFileWaiting() const { return m_growingWaiting.load(); }
+    bool growingFileActive() const { return m_growingFS!=nullptr; }
     bool connecttoSD(const char* path, uint32_t resumeFilePos = 0);
     bool setFileLoop(bool input);//TEST loop
     void setConnectionTimeout(uint16_t timeout_ms, uint16_t timeout_ms_ssl);
@@ -190,6 +199,20 @@ public:
     bool setTimeOffset(int sec);
     bool setPinout(uint8_t BCLK, uint8_t LRC, uint8_t DOUT, int8_t DIN = I2S_PIN_NO_CHANGE, int8_t MCK = I2S_PIN_NO_CHANGE);
     bool pauseResume();
+    bool toggleMediaPause();
+    bool mediaPaused() const { return m_mediaPaused.load(); }
+    uint32_t lastAudioOutput() const { return m_lastAudioOutput.load(); }
+    uint32_t sdReadRetries=0;
+
+    bool isConnecting() const { return m_connectionPending.load(); }
+    String lastConnectionError() {
+        char copy[192];
+        portENTER_CRITICAL(&m_connectionLock);
+        memcpy(copy,m_connectionError,sizeof(copy));
+        portEXIT_CRITICAL(&m_connectionLock);
+        return String(copy);
+    }
+    void clearConnectionError() { setConnectionError(""); }
     bool isRunning() {return m_f_running;}
     void loop();
     uint32_t stopSong();
@@ -225,6 +248,15 @@ public:
     int getCodec() {return m_codec;}
     const char *getCodecname() {return codecname[m_codec];}
 private:
+    std::atomic<bool> m_mediaPaused{false};
+    std::atomic<uint32_t> m_lastAudioOutput{0};
+    uint8_t m_readFailures=0;
+    uint32_t m_readRetryAt=0;
+    fs::FS* m_growingFS=nullptr;
+    String m_growingPath;
+    uint32_t m_growingPublished=0,m_growingExpected=0;
+    std::atomic<bool> m_growingWaiting{false};
+
 
     #ifndef ESP_ARDUINO_VERSION_VAL
         #define ESP_ARDUINO_VERSION_MAJOR 0
@@ -268,7 +300,7 @@ private:
     bool setChannels(int channels);
     bool setBitrate(int br);
     bool playChunk();
-    bool playSample(int16_t sample[2]) ;
+    uint32_t prepareSample(int16_t sample[2]) ;
     void playI2Sremains();
     int32_t Gain(int16_t s[2]);
     bool fill_InputBuf();
@@ -282,13 +314,13 @@ private:
     int16_t* IIR_filterChain0(int16_t iir_in[2], bool clear = false);
     int16_t* IIR_filterChain1(int16_t* iir_in, bool clear = false);
     int16_t* IIR_filterChain2(int16_t* iir_in, bool clear = false);
-    inline void setDatamode(uint8_t dm){m_datamode=dm;}
+    inline void setDatamode(uint8_t dm){m_datamode=dm;m_headerLength=0;m_headerStarted=millis();m_headerContentType=false;m_headerRedirect=false;}
     inline uint8_t getDatamode(){return m_datamode;}
     inline uint32_t streamavail(){ return _client ? _client->available() : 0;}
     void IIR_calculateCoefficients(int8_t G1, int8_t G2, int8_t G3);
     bool ts_parsePacket(uint8_t* packet, uint8_t* packetStart, uint8_t* packetLength);
     void _computeVUlevel(int16_t sample[2]);
-    static void connectTask(void* pvParams);
+
 
     //+++ W E B S T R E A M  -  H E L P   F U N C T I O N S +++
     uint16_t readMetadata(uint16_t b, bool first = false);
@@ -479,23 +511,26 @@ private:
     File                  audiofile;    // @suppress("Abstract class cannot be instantiated")
     WiFiClient            client;       // @suppress("Abstract class cannot be instantiated")
     WiFiClientSecure      clientsecure; // @suppress("Abstract class cannot be instantiated")
+    portMUX_TYPE m_connectionLock=portMUX_INITIALIZER_UNLOCKED;
+    char m_connectionError[192]={};
+    void setConnectionError(const String& error) {
+        portENTER_CRITICAL(&m_connectionLock);
+        strlcpy(m_connectionError,error.c_str(),sizeof(m_connectionError));
+        portEXIT_CRITICAL(&m_connectionLock);
+    }
+    std::atomic<bool> m_connectionPending{false};
+    std::shared_ptr<StreamConnection> m_pendingConnection, m_activeConnection;
+    bool pollConnection();
+    char m_headerLine[1536]={};
+    size_t m_headerLength=0;
+    uint32_t m_headerStarted=0;
+    bool m_headerContentType=false, m_headerRedirect=false;
     WiFiClient*           _client = nullptr;
     i2s_config_t          m_i2s_config = {}; // stores values for I2S driver
     i2s_pin_config_t      m_pin_config = {};
     std::vector<char*>    m_playlistContent; // m3u8 playlist buffer
     std::vector<char*>    m_playlistURL;     // m3u8 streamURLs buffer
     std::vector<uint32_t> m_hashQueue;
-    
-    struct ConnectParams {
-      char *hostwoext = nullptr;
-      uint16_t port = 80;
-      Audio* instance = nullptr;
-      
-      ConnectParams(char* h, uint16_t p, Audio* a)
-        : hostwoext(h), port(p), instance(a) {}
-    };
-    volatile bool _connectionResult;
-    TaskHandle_t _connectTaskHandle = nullptr;
     
     const size_t    m_frameSizeWav  = 1024 * 8;
     const size_t    m_frameSizeMP3  = 1600;
@@ -505,8 +540,9 @@ private:
     static const uint8_t m_tsPacketSize  = 188;
     static const uint8_t m_tsHeaderSize  = 4;
 
-    char            chbuf[512 + 128];               // must be greater than m_lastHost #254
-    char            m_lastHost[512];                // Store the last URL to a webstream
+    char            chbuf[1536 + 128];               // must be greater than m_lastHost #254
+    unsigned        m_redirectCount = 0;
+    char            m_lastHost[1536];                // Store the last URL to a webstream
     char*           m_playlistBuff = NULL;          // stores playlistdata
     const uint16_t  m_plsBuffEntryLen = 256;        // length of each entry in playlistBuff
     filter_t        m_filter[3];                    // digital filters

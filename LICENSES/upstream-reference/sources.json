@@ -1,0 +1,54 @@
+[
+  {
+    "file": "LGPL-2.1-or-later.txt",
+    "url": "https://raw.githubusercontent.com/spdx/license-list-data/main/text/LGPL-2.1-or-later.txt",
+    "sha256": "5749785c8bdefafcb5d798270ed0a967036fe2ca63dcedade1627565dfef81d2",
+    "status": "retrieved-reference"
+  },
+  {
+    "file": "AsyncMqttClient-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/marvinroger/async-mqtt-client/develop/LICENSE",
+    "sha256": "a442026d21be6099bb98b94abdd37a04b99af68a1c3c380b4f73015ea67151e9",
+    "status": "retrieved-reference"
+  },
+  {
+    "file": "IRremoteESP8266-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/crankyoldgit/IRremoteESP8266/master/LICENSE.txt",
+    "sha256": "253ab592417971d406ea43868f05ea9987728549ad59c8c8a2b2efcce0c6993e",
+    "status": "retrieved-reference"
+  },
+  {
+    "file": "TAMC_GT911-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/TAMCTec/gt911-arduino/master/LICENSE",
+    "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "status": "retrieved-reference"
+  },
+  {
+    "file": "ESP-Web-Tools-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/esphome/esp-web-tools/10.1.0/LICENSE",
+    "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "status": "retrieved-reference"
+  },
+  {
+    "file": "audio-2022-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/schreibfaul1/ESP32-audioI2S/2e43c4089fd571d776e95d2a9f625eb4d7a80e16/LICENSE",
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "commit": "2e43c4089fd571d776e95d2a9f625eb4d7a80e16",
+    "date": "2019-09-05T11:53:33Z",
+    "status": "retrieved-reference"
+  },
+  {
+    "file": "yoradio-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/e2002/yoradio/bebe060033eab1187c9d8ff73994baf9fb75b5d9/LICENSE",
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "commit": "bebe060033eab1187c9d8ff73994baf9fb75b5d9",
+    "date": "2022-02-04T13:28:39Z",
+    "status": "retrieved-reference"
+  },
+  {
+    "file": "OneButton-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/mathertel/OneButton/master/LICENSE",
+    "sha256": "89df1a198e8920c3ae153e8137165d720b51e6c69a07cb64e5d008c11c6a0105",
+    "status": "retrieved-reference"
+  }
+]

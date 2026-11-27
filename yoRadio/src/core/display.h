@@ -1,3 +1,4 @@
+#include <atomic>
 #ifndef display_h
 #define display_h
 #include "common.h"
@@ -33,6 +34,7 @@ class Display {
     void loop();
     void _start();
     bool ready() { return _bootStep==2; }
+    void requestTitleRefresh() { _titleDirty=true; }
     void resetQueue();
     void putRequest(displayRequestType_e type, int payload=0);
     void flip();
@@ -57,8 +59,9 @@ class Display {
     ClockWidget *_clock;
     Page *_boot;
     TextWidget *_bootstring, *_volip, *_voltxt, *_rssi, *_bitrate;
+    std::atomic<bool> _titleDirty{false};
     bool _locked = false;
-    uint8_t _bootStep;
+    std::atomic<uint8_t> _bootStep{0};
     void _time(bool redraw = false);
     void _apScreen();
     void _swichMode(displayMode_e newmode);
@@ -91,6 +94,7 @@ class Display {
     void putRequest(displayRequestType_e type, int payload=0);
     void loop(){}
     bool ready() { return true; }
+    void requestTitleRefresh() {}
     void resetQueue(){}
     void centerText(const char* text, uint8_t y, uint16_t fg, uint16_t bg){}
     void rightText(const char* text, uint8_t y, uint16_t fg, uint16_t bg){}

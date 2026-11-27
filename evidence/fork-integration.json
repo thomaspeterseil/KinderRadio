@@ -1,0 +1,9 @@
+{
+  "baseCommit": "2fd3e388d528756f7db666b2261326a6ff234dc7",
+  "branch": "kinderradio-2.1.10",
+  "checksPassed": 28,
+  "applicationBytes": 1846304,
+  "hardwareTested": false,
+  "pushed": false,
+  "licenseReview": "open"
+}

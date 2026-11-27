@@ -167,7 +167,10 @@ void Player::loop() {
       #ifdef USE_SD
       case PR_CHECKSD: {
         if(config.getMode()==PM_SDCARD){
-          if(!sdman.cardPresent()){
+          static uint8_t missingChecks=0;
+          if(sdman.cardPresent())missingChecks=0;
+          else if(++missingChecks>=3){
+            missingChecks=0;
             sdman.stop();
             config.changeMode(PM_WEB);
           }
@@ -329,4 +332,18 @@ void Player::setVol(uint8_t volume) {
   _volTicks = millis();
   _volTimer = true;
   player.sendCommand({PR_VOL, volume});
+}
+
+void Player::haltMedia(){ _stop(); }
+bool Player::playMedia(const char* path,const char* title,bool local,uint32_t position){
+  _stop(); _hasError=false; remoteStationName=false; clearConnectionError();
+  _loadVol(config.store.volume);
+  config.setStation(title); config.setTitle(title);
+  bool ok=local ? connecttoFS(sdman,path,position) : connecttohost(path);
+  if(ok){
+    _status=PLAYING; setOutputPins(true);
+    display.putRequest(NEWSTATION); display.putRequest(PSTART);
+    netserver.requestOnChange(MODE,0);
+  } else if(!_hasError) setError("Wiedergabe nicht möglich");
+  return ok;
 }

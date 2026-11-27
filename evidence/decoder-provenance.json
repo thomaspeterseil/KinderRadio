@@ -1,0 +1,29 @@
+{
+  "comparisonBasis": "Originalarchiv kinderradio072026.zip, lokal entpackt; exakter Upstream-Commit unbekannt",
+  "files": [
+    {
+      "path": "yoRadio/src/audioI2S/mp3_decoder/mp3_decoder.cpp",
+      "originalSha256": "123d4d60f59a9ecc8ef145f88edeef926dd3d1649b78287198a84feef1001ad1",
+      "kinderradioSha256": "95129256b9b5eeca342abb08be62e78a43a2b0eafc07e9c37cf07ecdeb3db0e1",
+      "identicalToOriginalArchive": false
+    },
+    {
+      "path": "yoRadio/src/audioI2S/mp3_decoder/mp3_decoder.h",
+      "originalSha256": "accb7b059ce3a5618eb7294fea4094ca1b3f3088decc16785acfbded6a30dc73",
+      "kinderradioSha256": "accb7b059ce3a5618eb7294fea4094ca1b3f3088decc16785acfbded6a30dc73",
+      "identicalToOriginalArchive": true
+    },
+    {
+      "path": "yoRadio/src/audioI2S/aac_decoder/aac_decoder.cpp",
+      "originalSha256": "aa2d1df34c1214f151fb4738a592ab3afdaae42d97f2e6b1b90c9cf04b369922",
+      "kinderradioSha256": "aa2d1df34c1214f151fb4738a592ab3afdaae42d97f2e6b1b90c9cf04b369922",
+      "identicalToOriginalArchive": true
+    },
+    {
+      "path": "yoRadio/src/audioI2S/aac_decoder/aac_decoder.h",
+      "originalSha256": "0fd59e1189a722f8457b834d7daea1c684d40f7ead992fd10c29362643f9b909",
+      "kinderradioSha256": "0fd59e1189a722f8457b834d7daea1c684d40f7ead992fd10c29362643f9b909",
+      "identicalToOriginalArchive": true
+    }
+  ]
+}

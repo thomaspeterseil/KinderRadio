@@ -1,0 +1,32 @@
+[
+  {
+    "source": "yoRadio/src/MFRC522/UNLICENSE",
+    "copy": "LICENSES/yoRadio__src__MFRC522__UNLICENSE",
+    "sha256": "b5065838cbac452dfc855ba6e6e031481ad2c68406f70d21ead9321374653e6c"
+  },
+  {
+    "source": "yoRadio/src/tinyxml2/LICENSE.txt",
+    "copy": "LICENSES/yoRadio__src__tinyxml2__LICENSE.txt",
+    "sha256": "9332252e9b9e46db8285d4a3f0bf25f139bf1dca6781b956d57f2302efca6432"
+  },
+  {
+    "source": "libraries/Adafruit_SH110X/license.txt",
+    "copy": "LICENSES/libraries__Adafruit_SH110X__license.txt",
+    "sha256": "97aa18e424d9deaaec2474fa21ffa9d2eba547515a263c00c01f5fb17d2d054f"
+  },
+  {
+    "source": "libraries/ArduinoJson/LICENSE.txt",
+    "copy": "LICENSES/libraries__ArduinoJson__LICENSE.txt",
+    "sha256": "ebba0906d6c8b3daa8a1b59acb2d3a416485dd77fc10f6dd4c9ed2cbe467ee2d"
+  },
+  {
+    "source": "libraries/Adafruit_BusIO/LICENSE",
+    "copy": "LICENSES/libraries__Adafruit_BusIO__LICENSE",
+    "sha256": "86e9fafdb50d2a85d8fef369b4635b5a1b89160603e5b1f95484df0804b49508"
+  },
+  {
+    "source": "libraries/Adafruit_GFX_Library/license.txt",
+    "copy": "LICENSES/libraries__Adafruit_GFX_Library__license.txt",
+    "sha256": "3e7bede50526352926c2283e640f2823d9f9f2165d1852044c4fb1bbac283106"
+  }
+]

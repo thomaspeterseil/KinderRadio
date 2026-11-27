@@ -47,6 +47,8 @@ class Player: public Audio {
   public:
     Player();
     void init();
+    bool playMedia(const char* path, const char* title, bool local, uint32_t position=0);
+    void haltMedia();
     void loop();
     void initHeaders(const char *file);
     void setError();

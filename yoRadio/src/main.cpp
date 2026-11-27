@@ -4,6 +4,7 @@
 #include "pluginsManager/pluginsManager.h"
 #include "core/telnet.h"
 #include "core/player.h"
+#include "core/classic.h"
 #include "core/display.h"
 #include "core/network.h"
 #include "core/netserver.h"
@@ -70,6 +71,8 @@ void setupOTA(){
 
 void setup() {
   Serial.begin(115200);
+  // Deselect RC522 before any SD bus initialization.
+  pinMode(CLASSIC_RFID_CS,OUTPUT);digitalWrite(CLASSIC_RFID_CS,HIGH);
   if(REAL_LEDBUILTIN!=255) pinMode(REAL_LEDBUILTIN, OUTPUT);
   if (yoradio_on_setup) yoradio_on_setup();
   pm.on_setup();
@@ -77,6 +80,7 @@ void setup() {
   display.init();
   player.init();
   network.begin();
+  classicBegin();
   if (network.status != CONNECTED && network.status!=SDREADY) {
     netserver.begin();
     initControls();
@@ -99,22 +103,23 @@ void setup() {
   #endif
   if (config.getMode()==PM_SDCARD) player.initHeaders(config.station.url);
   player.lockOutput=false;
-  if (config.store.smartstart == 1) {
-    player.sendCommand({PR_PLAY, config.lastStation()});
-  }
+  // Classic owns startup playback; its persisted Autoplay switch is authoritative.
   pm.on_end_setup();
 }
 
 void loop() {
   timekeeper.loop1();
   telnet.loop();
-  if (network.status == CONNECTED || network.status==SDREADY) {
+  if (network.status == CONNECTED || network.status==SDREADY || classicActive()) {
     player.loop();
 #if USE_OTA
     ArduinoOTA.handle();
 #endif
   }
+  classicLoop();
   loopControls();
+  // Leave a scheduler tick for display/menu work even when AP mode has no audio.
+  if(network.status==SOFT_AP && !classicActive()) delay(1);
   #ifdef NETSERVER_LOOP1
   netserver.loop();
   #endif

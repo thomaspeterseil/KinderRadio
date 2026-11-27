@@ -103,7 +103,24 @@ void Config::init() {
   #else
   _SDplaylistFS = &SPIFFS;
   #endif
+  // Rename only the legacy default prefix; preserve user-selected hostnames.
+  if (strncmp(store.mdnsname, "yoradio-", 8) == 0 &&
+      strlen(store.mdnsname + 8) >= 1 && strlen(store.mdnsname + 8) <= 6 &&
+      strspn(store.mdnsname + 8, "0123456789abcdefABCDEF") == strlen(store.mdnsname + 8)) {
+    snprintf(tmpBuf, MDNS_LENGTH, "KinderRadio-%s", store.mdnsname + 8);
+    saveValue(store.mdnsname, tmpBuf, MDNS_LENGTH);
+  }
   _bootDone=false;
+  // Austrian time defaults also apply to devices with existing EEPROM settings.
+  // Write only if the stored time settings differ; leave all other fields intact.
+  if (store.tzHour != 1 || store.tzMin != 0 ||
+      strcmp(store.sntp1, "at.pool.ntp.org") || strcmp(store.sntp2, "pool.ntp.org")) {
+    store.tzHour = 1;
+    store.tzMin = 0;
+    strlcpy(store.sntp1, "at.pool.ntp.org", sizeof(store.sntp1));
+    strlcpy(store.sntp2, "pool.ntp.org", sizeof(store.sntp2));
+    eepromWrite(EEPROM_START, store);
+  }
   setTimeConf();
 }
 
@@ -115,7 +132,7 @@ void Config::_setupVersion(){
       saveValue(&store.screensaverTimeout, (uint16_t)20);
       break;
     case 2:
-      snprintf(tmpBuf, MDNS_LENGTH, "yoradio-%x", (unsigned int)getChipId());
+      snprintf(tmpBuf, MDNS_LENGTH, "KinderRadio-%x", (unsigned int)getChipId());
       saveValue(store.mdnsname, tmpBuf, MDNS_LENGTH);
       saveValue(&store.skipPlaylistUpDown, false);
       break;
@@ -428,10 +445,10 @@ void Config::setScreensaverPlayingBlank(bool val){
 void Config::setSntpOne(const char *val){
   bool tzdone = false;
   if (strlen(val) > 0 && strlen(store.sntp2) > 0) {
-    configTime(store.tzHour * 3600 + store.tzMin * 60, getTimezoneOffset(), val, store.sntp2);
+    configTzTime("CET-1CEST,M3.5.0/2,M10.5.0/3", val, store.sntp2);
     tzdone = true;
   } else if (strlen(val) > 0) {
-    configTime(store.tzHour * 3600 + store.tzMin * 60, getTimezoneOffset(), val);
+    configTzTime("CET-1CEST,M3.5.0/2,M10.5.0/3", val);
     tzdone = true;
   }
   if (tzdone) {
@@ -478,7 +495,7 @@ void Config::resetSystem(const char *val, uint8_t clientId){
     saveValue(&store.abuff, (uint16_t)(VS1053_CS==255?7:10), false);
     saveValue(&store.telnet, true);
     saveValue(&store.watchdog, true);
-    snprintf(store.mdnsname, MDNS_LENGTH, "yoradio-%x", (unsigned int)getChipId());
+    snprintf(store.mdnsname, MDNS_LENGTH, "KinderRadio-%x", (unsigned int)getChipId());
     saveValue(store.mdnsname, store.mdnsname, MDNS_LENGTH, true, true);
     display.putRequest(NEWMODE, CLEAR); display.putRequest(NEWMODE, PLAYER);
     netserver.requestOnChange(GETSYSTEM, clientId);
@@ -506,13 +523,13 @@ void Config::resetSystem(const char *val, uint8_t clientId){
     return;
   }
   if (strcmp(val, "timezone") == 0) {
-    saveValue(&store.tzHour, (int8_t)3, false);
+    saveValue(&store.tzHour, (int8_t)1, false);
     saveValue(&store.tzMin, (int8_t)0, false);
-    saveValue(store.sntp1, "pool.ntp.org", 35, false);
-    saveValue(store.sntp2, "0.ru.pool.ntp.org", 35);
+    saveValue(store.sntp1, "at.pool.ntp.org", 35, false);
+    saveValue(store.sntp2, "pool.ntp.org", 35);
     saveValue(&store.timeSyncInterval, (uint16_t)60);
     saveValue(&store.timeSyncIntervalRTC, (uint16_t)24);
-    configTime(store.tzHour * 3600 + store.tzMin * 60, getTimezoneOffset(), store.sntp1, store.sntp2);
+    configTzTime("CET-1CEST,M3.5.0/2,M10.5.0/3", store.sntp1, store.sntp2);
     timekeeper.forceTimeSync = true;
     netserver.requestOnChange(GETTIMEZONE, clientId);
     return;
@@ -559,7 +576,7 @@ void Config::setDefaults() {
   store.lastSSID = 0;
   store.audioinfo = false;
   store.smartstart = 2;
-  store.tzHour = 3;
+  store.tzHour = 1;
   store.tzMin = 0;
   store.timezoneOffset = 0;
 
@@ -573,8 +590,8 @@ void Config::setDefaults() {
   store.dspon=true;
   store.brightness=100;
   store.contrast=55;
-  strlcpy(store.sntp1,"pool.ntp.org", 35);
-  strlcpy(store.sntp2,"1.ru.pool.ntp.org", 35);
+  strlcpy(store.sntp1,"at.pool.ntp.org", 35);
+  strlcpy(store.sntp2,"pool.ntp.org", 35);
   store.showweather=false;
   strlcpy(store.weatherlat,"55.7512", 10);
   strlcpy(store.weatherlon,"37.6184", 10);
@@ -600,7 +617,7 @@ void Config::setDefaults() {
   store.screensaverEnabled = false;
   store.screensaverTimeout = 20;
   store.screensaverBlank = false;
-  snprintf(store.mdnsname, MDNS_LENGTH, "yoradio-%x", (unsigned int)getChipId());
+  snprintf(store.mdnsname, MDNS_LENGTH, "KinderRadio-%x", (unsigned int)getChipId());
   store.skipPlaylistUpDown = false;
   store.screensaverPlayingEnabled = false;
   store.screensaverPlayingTimeout = 5;
@@ -689,7 +706,7 @@ void Config::setTitle(const char* title) {
   u8fix(config.station.title);
   netserver.requestOnChange(TITLE, 0);
   netserver.loop();
-  display.putRequest(NEWTITLE);
+  display.requestTitleRefresh();
 }
 
 void Config::setStation(const char* station) {
@@ -741,7 +758,7 @@ bool Config::loadStation(uint16_t ls) {
   if (cs == 0) {
     memset(station.url, 0, BUFLEN);
     memset(station.name, 0, BUFLEN);
-    strncpy(station.name, "ёRadio", BUFLEN);
+    strncpy(station.name, "KinderRadio", BUFLEN);
     station.ovol = 0;
     return false;
   }
@@ -910,13 +927,16 @@ bool Config::saveWifi() {
 
 void Config::setTimeConf(){
   if(strlen(store.sntp1)>0 && strlen(store.sntp2)>0){
-    configTime(store.tzHour * 3600 + store.tzMin * 60, getTimezoneOffset(), store.sntp1, store.sntp2);
+    configTzTime("CET-1CEST,M3.5.0/2,M10.5.0/3", store.sntp1, store.sntp2);
   }else if(strlen(store.sntp1)>0){
-    configTime(store.tzHour * 3600 + store.tzMin * 60, getTimezoneOffset(), store.sntp1);
+    configTzTime("CET-1CEST,M3.5.0/2,M10.5.0/3", store.sntp1);
   }
 }
 
 bool Config::initNetwork() {
+  // Recover the last valid file if power failed between provisioning renames.
+  if(!SPIFFS.exists(SSIDS_PATH) && SPIFFS.exists("/data/wifi-wizard.bak"))
+    SPIFFS.rename("/data/wifi-wizard.bak", SSIDS_PATH);
   File file = SPIFFS.open(SSIDS_PATH, "r");
   if (!file || file.isDirectory()) {
     return false;
@@ -1015,7 +1035,7 @@ void Config::sleepForAfter(uint16_t sf, uint16_t sa){
 
 void Config::bootInfo() {
   BOOTLOG("************************************************");
-  BOOTLOG("*               ёPadio v%s                *", YOVERSION);
+  BOOTLOG("*             KinderRadio v%s             *", YOVERSION);
   BOOTLOG("************************************************");
   BOOTLOG("------------------------------------------------");
   BOOTLOG("arduino:\t%d", ARDUINO);

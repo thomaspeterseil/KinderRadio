@@ -1,3 +1,4 @@
+#include "../core/progressive_policy.h"
 #include "../core/options.h"
 #if VS1053_CS==255
 /*
@@ -11,6 +12,7 @@
  *
  */
 #include "AudioEx.h"
+std::atomic<bool> StreamConnection::workerBusy{false};
 #include "mp3_decoder/mp3_decoder.h"
 #include "aac_decoder/aac_decoder.h"
 #include "flac_decoder/flac_decoder.h"
@@ -65,9 +67,15 @@ size_t AudioBuffer::init() {
     if(m_buffer == NULL) {
         // PSRAM not found, not configured or not enough available
         m_f_psram = false;
-        m_buffSize = m_buffSizeRAM * config.store.abuff;
-        m_buffer = (uint8_t*) calloc(m_buffSize, sizeof(uint8_t));
-        m_buffSize = m_buffSizeRAM * config.store.abuff - m_resBuffSizeRAM;
+        const size_t configured=m_buffSizeRAM * config.store.abuff;
+        size_t allocation=configured;
+        if(config.store.abuff==7 && ESP.getFreeHeap()>128*1024) allocation=max(configured,size_t(32768));
+        m_buffer=(uint8_t*)calloc(allocation,1);
+        if(!m_buffer && allocation!=configured){
+            allocation=configured;
+            m_buffer=(uint8_t*)calloc(allocation,1);
+        }
+        m_buffSize=m_buffer ? allocation-m_resBuffSizeRAM : 0;
     }
     if(!m_buffer)
         return 0;
@@ -86,7 +94,7 @@ uint16_t AudioBuffer::getMaxBlockSize(){
 }
 
 size_t AudioBuffer::freeSpace() {
-    if(m_readPtr >= m_writePtr) {
+    if(m_readPtr > m_writePtr) {
         m_freeSpace = (m_readPtr - m_writePtr);
     } else {
         m_freeSpace = (m_endPtr - m_writePtr) + (m_readPtr - m_buffer);
@@ -97,7 +105,7 @@ size_t AudioBuffer::freeSpace() {
 }
 
 size_t AudioBuffer::writeSpace() {
-    if(m_readPtr >= m_writePtr) {
+    if(m_readPtr > m_writePtr) {
         m_writeSpace = (m_readPtr - m_writePtr - 1); // readPtr must not be overtaken
     } else {
         if(getReadPos() == 0)
@@ -375,21 +383,33 @@ void Audio::setConnectionTimeout(uint16_t timeout_ms, uint16_t timeout_ms_ssl){
     if(timeout_ms_ssl) m_timeout_ms_ssl = timeout_ms_ssl;
 }
 
-void Audio::connectTask(void* pvParams) {
-  ConnectParams* params = static_cast<ConnectParams*>(pvParams);
-  Audio* self = params->instance;
-  if(self->_client){
-    self->_connectionResult = self->_client->connect(params->hostwoext, params->port/*, self->m_f_ssl ? self->m_timeout_ms_ssl : self->m_timeout_ms*/);
-  }else{
-    self->_connectionResult = false;
-  }
-  free((void*)params->hostwoext);
-  delete params;
-  self->_connectTaskHandle = nullptr;
-  vTaskDelete(nullptr);
-}
+struct StreamEndpoint {
+    String authority, hostname, path;
+    uint16_t port;
+    bool parse(const char* h_host, bool secure){
+        const char* target = h_host + strcspn(h_host, "/?#");
+        authority = String(h_host).substring(0, target - h_host);
+        path = *target == '/' ? String(target) : String("/") + target;
+        int fragment = path.indexOf('#');
+        if(fragment >= 0) path.remove(fragment);
+        path.replace(" ", "%20");
+        hostname = authority;
+        port = secure ? 443 : 80;
+        int colon = authority.indexOf(':');
+        if(colon >= 0){
+            const char* digits = authority.c_str() + colon + 1;
+            char* end = nullptr;
+            long number = strtol(digits, &end, 10);
+            if(!*digits || *end || number <= 0 || number > 65535){
+                return false;
+            }
+            hostname.remove(colon);
+            port = static_cast<uint16_t>(number);
+        }
+        return !hostname.isEmpty() && !strpbrk(h_host, "\r\n");
+    }
+};
 
-//---------------------------------------------------------------------------------------------------------------------
 bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
     // user and pwd for authentification only, can be empty
 
@@ -399,9 +419,10 @@ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
         return false;
     }
 
+    m_redirectCount = 0;
     uint16_t lenHost = strlen(host);
 
-    if(lenHost >= 512 - 10) {
+    if(lenHost >= sizeof(m_lastHost) - 10) {
         AUDIO_INFO("Hostaddress is too long");
         if(audio_error) audio_error("Hostaddress is too long");
         return false;
@@ -409,6 +430,7 @@ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
 
     int idx = indexOf(host, "http");
     char* l_host = (char*)malloc(lenHost + 10);
+    if(!l_host){AUDIO_ERROR("Zu wenig Speicher fuer Stream-Adresse");return false;}
     if(idx < 0){strcpy(l_host, "http://"); strcat(l_host, host); } // amend "http;//" if not found
     else       {strcpy(l_host, (host + idx));}                     // trim left if necessary
 
@@ -416,39 +438,16 @@ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
     if(startsWith(l_host, "https")) h_host = strdup(l_host + 8);
     else                            h_host = strdup(l_host + 7);
 
+    if(!h_host){free(l_host);AUDIO_ERROR("Zu wenig Speicher fuer Stream-Adresse");return false;}
     // initializationsequence
-    int16_t pos_slash;                                        // position of "/" in hostname
-    int16_t pos_colon;                                        // position of ":" in hostname
-    int16_t pos_ampersand;                                    // position of "&" in hostname
-    uint16_t port = 80;                                       // port number
-
-    // In the URL there may be an extension, like noisefm.ru:8000/play.m3u&t=.m3u
-    pos_slash     = indexOf(h_host, "/", 0);
-    pos_colon     = indexOf(h_host, ":", 0);
-        if(isalpha(h_host[pos_colon + 1])) pos_colon = -1; // no portnumber follows
-    pos_ampersand = indexOf(h_host, "&", 0);
-
-    char *hostwoext = NULL;                                  // "skonto.ls.lv:8002" in "skonto.ls.lv:8002/mp3"
-    char *extension = NULL;                                  // "/mp3" in "skonto.ls.lv:8002/mp3"
-
-    if(pos_slash > 1) {
-        hostwoext = (char*)malloc(pos_slash + 2);
-        memcpy(hostwoext, h_host, pos_slash);
-        hostwoext[pos_slash] = '\0';
-        uint16_t extLen =  urlencode_expected_len(h_host + pos_slash);
-        extension = (char *)malloc(extLen + 20);
-        memcpy(extension, h_host + pos_slash, extLen);
-        urlencode(extension, extLen, true);
+    StreamEndpoint endpoint;
+    if(!endpoint.parse(h_host,startsWith(l_host,"https://"))){
+        AUDIO_ERROR("Ungueltige Stream-Adresse");free(h_host);free(l_host);
+        return false;
     }
-    else{  // url has no extension
-        hostwoext = strdup(h_host);
-        extension = strdup("/");
-    }
-
-    if((pos_colon >= 0) && ((pos_ampersand == -1) or (pos_ampersand > pos_colon))){
-        port = atoi(h_host + pos_colon + 1);// Get portnumber as integer
-        hostwoext[pos_colon] = '\0';// Host without portnumber
-    }
+    const char* hostwoext=endpoint.hostname.c_str();
+    const char* extension=endpoint.path.c_str();
+    uint16_t port=endpoint.port;
 
     AUDIO_INFO("Connect to new host: \"%s\"", l_host);
     setDefaults(); // no need to stop clients if connection is established (default is true)
@@ -457,7 +456,7 @@ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
     else                            m_f_ssl = false;
 
     // authentification
-    uint8_t auth = strlen(user) + strlen(pwd);
+    size_t auth = strlen(user) + strlen(pwd);
     char toEncode[auth + 4];
     toEncode[0] = '\0';
     strcat(toEncode, user);
@@ -469,14 +468,14 @@ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
 
     //  AUDIO_INFO("Connect to \"%s\" on port %d, extension \"%s\"", hostwoext, port, extension);
 
-    char rqh[strlen(h_host) + strlen(authorization) + 200]; // http request header
+    char rqh[endpoint.authority.length() + endpoint.path.length() + strlen(authorization) + 200]; // http request header
     rqh[0] = '\0';
 
     strcat(rqh, "GET ");
     strcat(rqh, extension);
     strcat(rqh, " HTTP/1.1\r\n");
     strcat(rqh, "Host: ");
-    strcat(rqh, hostwoext);
+    strcat(rqh, endpoint.authority.c_str());
     strcat(rqh, "\r\n");
     strcat(rqh, "Icy-MetaData:1\r\n");
     if (auth > 0) {
@@ -492,42 +491,24 @@ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
         m_timeout_ms_ssl = UINT16_MAX;  // bug in v2.0.3 if hostwoext is a IPaddr not a name
         m_timeout_ms = UINT16_MAX;  // [WiFiClient.cpp:253] connect(): select returned due to timeout 250 ms for fd 48
     }
-    bool res = true; // no need to reconnect if connection exists
-
-    if(m_f_ssl){ _client = static_cast<WiFiClient*>(&clientsecure); if(port == 80) port = 443;}
-    else       { _client = static_cast<WiFiClient*>(&client);}
-
-    uint32_t t = millis();
-    if(m_f_Log) AUDIO_INFO("connect to %s on port %d path %s", hostwoext, port, extension);
-    if(!config.store.watchdog){
-      res = _client->connect(hostwoext, port, m_f_ssl ? m_timeout_ms_ssl : m_timeout_ms);
-    }else{
-      ConnectParams* params = new ConnectParams{ strdup(hostwoext), port, this }; _connectionResult = false;
-      xTaskCreatePinnedToCore(connectTask, "ConnectTask", WATCHDOG_TASK_SIZE, params, WATCHDOG_TASK_PRIORITY, &_connectTaskHandle, WATCHDOG_TASK_CORE_ID);
-      for(;;){
-        if(millis()-t>(m_f_ssl ? m_timeout_ms_ssl : m_timeout_ms) || _connectionResult) break;
-        vTaskDelay(10);
-      }
-      res = _connectionResult;
-      if (_connectTaskHandle!=nullptr) {
-        vTaskDelete(_connectTaskHandle);
-        _connectTaskHandle = nullptr;
-        AUDIO_INFO("WATCH DOG HAS FINISHED A WORK, BYE!");
-      }
-    }
-    if(res){
-        uint32_t dt = millis() - t;
-        strcpy(m_lastHost, l_host);
-        AUDIO_INFO("%s has been established in %lu ms, free Heap: %lu bytes",
-                    m_f_ssl?"SSL":"Connection", dt, ESP.getFreeHeap());
-        m_f_running = true;
-    }
+    auto job=std::make_shared<StreamConnection>();
+    job->hostname=hostwoext;
+    job->port=port;
+    job->secure=m_f_ssl;
+    job->timeout=m_f_ssl ? m_timeout_ms_ssl : m_timeout_ms;
+    job->request=rqh;
+    m_pendingConnection=job;
+    m_connectionPending.store(true);
+    clearConnectionError();
+    strlcpy(m_lastHost,l_host,sizeof(m_lastHost));
+    m_f_running=true;
+    bool res=true;
 
     m_expectedCodec = CODEC_NONE;
     m_expectedPlsFmt = FORMAT_NONE;
 
     if(res){
-        _client->print(rqh);
+
         if(endsWith(extension, ".mp3"))   m_expectedCodec = CODEC_MP3;
         if(endsWith(extension, ".aac"))   m_expectedCodec = CODEC_AAC;
         if(endsWith(extension, ".wav"))   m_expectedCodec = CODEC_WAV;
@@ -541,17 +522,6 @@ bool Audio::connecttohost(const char* host, const char* user, const char* pwd) {
         setDatamode(HTTP_RESPONSE_HEADER);   // Handle header
         m_streamType = ST_WEBSTREAM;
     }
-    else{
-        AUDIO_INFO("Request %s failed!", l_host);
-        AUDIO_ERROR("Request %s failed!", l_host);
-        if(audio_showstation) audio_showstation("");
-        if(audio_showstreamtitle) audio_showstreamtitle("");
-        if(audio_icydescription) audio_icydescription("");
-        if(audio_icyurl) audio_icyurl("");
-        m_lastHost[0] = 0;
-    }
-    if(hostwoext) {free(hostwoext); hostwoext = NULL;}
-    if(extension) {free(extension); extension = NULL;}
     if(l_host   ) {free(l_host);    l_host    = NULL;}
     if(h_host   ) {free(h_host);    h_host    = NULL;}
     return res;
@@ -569,60 +539,38 @@ bool Audio::httpPrint(const char* host) {
     if(m_f_ssl) h_host = strdup(host + 8);
     else        h_host = strdup(host + 7);
 
-    int16_t pos_slash;                                        // position of "/" in hostname
-    int16_t pos_colon;                                        // position of ":" in hostname
-    int16_t pos_ampersand;                                    // position of "&" in hostname
-    uint16_t port = 80;                                       // port number
-
-    // In the URL there may be an extension, like noisefm.ru:8000/play.m3u&t=.m3u
-    pos_slash     = indexOf(h_host, "/", 0);
-    pos_colon     = indexOf(h_host, ":", 0);
-        if(isalpha(h_host[pos_colon + 1])) pos_colon = -1; // no portnumber follows
-    pos_ampersand = indexOf(h_host, "&", 0);
-
-    char *hostwoext = NULL;                                  // "skonto.ls.lv:8002" in "skonto.ls.lv:8002/mp3"
-    char *extension = NULL;                                  // "/mp3" in "skonto.ls.lv:8002/mp3"
-
-    if(pos_slash > 1) {
-        hostwoext = (char*)malloc(pos_slash + 2);
-        memcpy(hostwoext, h_host, pos_slash);
-        hostwoext[pos_slash] = '\0';
-        uint16_t extLen =  urlencode_expected_len(h_host + pos_slash);
-        extension = (char *)malloc(extLen + 20);
-        memcpy(extension, h_host + pos_slash, extLen);
-        urlencode(extension, extLen, true);
+    StreamEndpoint endpoint;
+    if(!endpoint.parse(h_host,m_f_ssl)){
+        AUDIO_ERROR("Ungueltige Stream-Adresse");free(h_host);
+        return false;
     }
-    else{  // url has no extension
-        hostwoext = strdup(h_host);
-        extension = strdup("/");
-    }
-
-    if((pos_colon >= 0) && ((pos_ampersand == -1) or (pos_ampersand > pos_colon))){
-        port = atoi(h_host + pos_colon + 1);// Get portnumber as integer
-        hostwoext[pos_colon] = '\0';// Host without portnumber
-    }
+    const char* hostwoext=endpoint.hostname.c_str();
+    const char* extension=endpoint.path.c_str();
+    uint16_t port=endpoint.port;
 
     AUDIO_INFO("new request: \"%s\"", host);
 
-    char rqh[strlen(h_host) + 200]; // http request header
+    char rqh[endpoint.authority.length() + endpoint.path.length() + 200]; // http request header
     rqh[0] = '\0';
 
     strcat(rqh, "GET ");
     strcat(rqh, extension);
     strcat(rqh, " HTTP/1.1\r\n");
     strcat(rqh, "Host: ");
-    strcat(rqh, hostwoext);
+    strcat(rqh, endpoint.authority.c_str());
     strcat(rqh, "\r\n");
     strcat(rqh, "Accept-Encoding: identity;q=1,*;q=0\r\n");
     strcat(rqh, "User-Agent: Mozilla/5.0\r\n");
     strcat(rqh, "Connection: keep-alive\r\n\r\n");
 
-    if(m_f_ssl){ _client = static_cast<WiFiClient*>(&clientsecure); if(port == 80) port = 443;}
-    else       { _client = static_cast<WiFiClient*>(&client);}
+    if(!m_activeConnection){
+        _client=m_f_ssl ? static_cast<WiFiClient*>(&clientsecure) : &client;
+    }
 
     if(!_client->connected()){
         AUDIO_INFO("The host has disconnected, reconnecting");
         if(!_client->connect(hostwoext, port)){
+            free(h_host);
             log_e("connection lost");
             stopSong();
             return false;
@@ -645,8 +593,8 @@ bool Audio::httpPrint(const char* host) {
     m_contentlength = 0;
     m_f_chunked = false;
 
-    if(hostwoext) {free(hostwoext); hostwoext = NULL;}
-    if(extension) {free(extension); extension = NULL;}
+
+
     if(h_host   ) {free(h_host);    h_host    = NULL;}
     return true;
 }
@@ -707,6 +655,37 @@ bool Audio::connecttoSD(const char* path, uint32_t resumeFilePos) {
     return connecttoFS(SD, path, resumeFilePos);
 }
 //---------------------------------------------------------------------------------------------------------------------
+bool Audio::beginGrowingFile(fs::FS& fs,const char* path,uint32_t published,uint32_t expected){
+    if(!audiofile || m_codec!=CODEC_MP3 || published>expected || !expected)return false;
+    m_growingFS=&fs;m_growingPath=path;m_growingPublished=published;m_growingExpected=expected;
+    m_file_size=expected;m_growingWaiting=false;return true;
+}
+bool Audio::publishGrowingFile(uint32_t published){
+    if(!m_growingFS || !audiofile || published<m_growingPublished || published>m_growingExpected)return false;
+    if(published==m_growingPublished)return true;
+    // FAT and stdio readers cache the size/EOF state. Reopen after writer flush,
+    // preserving the decoder and its input buffer, not restarting the song.
+    uint32_t position=audiofile.position();
+    File replacement=m_growingFS->open(m_growingPath.c_str());
+    if(!replacement || !replacement.seek(position))return false;
+    audiofile.close();audiofile=replacement;
+    m_growingPublished=published;return true;
+}
+bool Audio::finishGrowingFile(const char* finalPath){
+    if(!m_growingFS || !audiofile || m_growingPublished!=m_growingExpected)return false;
+    uint32_t position=audiofile.position();
+    // Keep the working reader on failure. Remember a successful rename so a
+    // retry after an open/seek failure does not try to rename the old path again.
+    if(m_growingPath!=finalPath){
+        if(!m_growingFS->rename(m_growingPath.c_str(),finalPath))return false;
+        m_growingPath=finalPath;
+    }
+    File replacement=m_growingFS->open(finalPath);
+    if(!replacement || !replacement.seek(position))return false;
+    audiofile.close();audiofile=replacement;
+    m_growingFS=nullptr;m_growingPath="";m_growingWaiting=false;return true;
+}
+
 bool Audio::connecttoFS(fs::FS &fs, const char* path, uint32_t resumeFilePos) {
 
     if(strlen(path)>255) return false;
@@ -1140,17 +1119,19 @@ bool Audio::latinToUTF8(char* buff, size_t bufflen){
     // utf8 bytelength: >=0xF0 3 bytes, >=0xE0 2 bytes, >=0xC0 1 byte, e.g. e293ab is ⓫
 
     uint16_t pos = 0;
-    uint8_t  ext_bytes = 0;
-    uint16_t len = strlen(buff);
+    size_t   ext_bytes = 0;
+    if(!buff || !bufflen)return false;
+    size_t len=strnlen(buff,bufflen);
+    if(len==bufflen)return false;
     uint8_t  c;
 
     while(pos < len){
         c = buff[pos];
         if(c >= 0xC2) {    // is UTF8 char
             pos++;
-            if(c >= 0xC0 && buff[pos] < 0x80) {ext_bytes++; pos++;}
-            if(c >= 0xE0 && buff[pos] < 0x80) {ext_bytes++; pos++;}
-            if(c >= 0xF0 && buff[pos] < 0x80) {ext_bytes++; pos++;}
+            if(c >= 0xC0 && pos<len && buff[pos] < 0x80) {ext_bytes++; pos++;}
+            if(c >= 0xE0 && pos<len && buff[pos] < 0x80) {ext_bytes++; pos++;}
+            if(c >= 0xF0 && pos<len && buff[pos] < 0x80) {ext_bytes++; pos++;}
         }
         else pos++;
     }
@@ -1161,18 +1142,13 @@ bool Audio::latinToUTF8(char* buff, size_t bufflen){
     while(buff[pos] != 0){
         len = strlen(buff);
         if(buff[pos] >= 0x80 && buff[pos+1] < 0x80){       // is not UTF8, is latin?
-            for(int i = len+1; i > pos; i--){
-                buff[i+1] = buff[i];
-            }
+            if(len+1>=bufflen)return false;
+            memmove(buff+pos+2,buff+pos+1,len-pos);
             uint8_t c = buff[pos];
             buff[pos++] = 0xc0 | ((c >> 6) & 0x1f);      // 2+1+5 bits
             buff[pos++] = 0x80 | ((char)c & 0x3f);       // 1+1+6 bits
         }
-        pos++;
-        if(pos > bufflen -3){
-            buff[bufflen -1] = '\0';
-            return false; // do not overwrite
-        }
+        else pos++;
     }
     return true;
 }
@@ -2323,6 +2299,15 @@ size_t Audio::process_m3u8_ID3_Header(uint8_t* packet){
 }
 //---------------------------------------------------------------------------------------------------------------------
 uint32_t Audio::stopSong() {
+    m_mediaPaused=false;m_lastAudioOutput=0;m_readFailures=0;m_readRetryAt=0;
+    m_connectionPending.store(false);
+    if(m_pendingConnection){m_pendingConnection->cancelled.store(true);m_pendingConnection.reset();}
+    if(m_activeConnection){
+        m_activeConnection->socket()->stop();
+        _client=&client;
+        m_activeConnection.reset();
+    }
+    m_growingFS=nullptr;m_growingPath="";m_growingPublished=0;m_growingExpected=0;m_growingWaiting=false;
     uint32_t pos = 0;
     if(m_f_running) {
         m_f_running = false;
@@ -2357,6 +2342,12 @@ void Audio::playI2Sremains() { // returns true if all dma_buffs flushed
     return;
 }
 //---------------------------------------------------------------------------------------------------------------------
+bool Audio::toggleMediaPause() {
+    if(getDatamode()!=AUDIO_LOCALFILE || !m_f_running || !audiofile)return false;
+    m_mediaPaused=!m_mediaPaused.load();
+    if(m_mediaPaused)i2s_zero_dma_buffer((i2s_port_t)m_i2s_num);
+    return true;
+}
 bool Audio::pauseResume() {
     bool retVal = false;
     if(getDatamode() == AUDIO_LOCALFILE || m_streamType == ST_WEBSTREAM) {
@@ -2371,87 +2362,52 @@ bool Audio::pauseResume() {
 }
 //---------------------------------------------------------------------------------------------------------------------
 bool Audio::playChunk() {
-    // If we've got data, try and pump it out..
-    int16_t sample[2];
-    if(getBitsPerSample() == 8) {
-        if(getChannels() == 1) {
-            while(m_validSamples) {
-                uint8_t x =  m_outBuff[m_curSample] & 0x00FF;
-                uint8_t y = (m_outBuff[m_curSample] & 0xFF00) >> 8;
-                sample[LEFTCHANNEL]  = x;
-                sample[RIGHTCHANNEL] = x;
-                while(1) {
-                    if(playSample(sample)) break;
-                } // Can't send?
-                sample[LEFTCHANNEL]  = y;
-                sample[RIGHTCHANNEL] = y;
-                while(1) {
-                    if(playSample(sample)) break;
-                } // Can't send?
-                m_validSamples--;
-                m_curSample++;
-            }
-        }
-        if(getChannels() == 2) {
-            while(m_validSamples) {
-                uint8_t x =  m_outBuff[m_curSample] & 0x00FF;
-                uint8_t y = (m_outBuff[m_curSample] & 0xFF00) >> 8;
-                if(!m_f_forceMono) { // stereo mode
-                    sample[LEFTCHANNEL]  = x;
-                    sample[RIGHTCHANNEL] = y;
-                }
-                else { // force mono
-                    uint8_t xy = (x + y) / 2;
-                    sample[LEFTCHANNEL]  = xy;
-                    sample[RIGHTCHANNEL] = xy;
-                }
-                while(1) {
-                    if(playSample(sample)) break;
-                } // Can't send?
-                m_validSamples--;
-                m_curSample++;
-            }
-        }
-        m_curSample = 0;
-        return true;
+    const int bits=getBitsPerSample(), channels=getChannels();
+    if((bits!=8 && bits!=16) || (channels!=1 && channels!=2)){
+        m_validSamples=0;
+        stopSong();
+        return false;
     }
-    if(getBitsPerSample() == 16) {
-        if(getChannels() == 1) {
-            while(m_validSamples) {
-                sample[LEFTCHANNEL]  = m_outBuff[m_curSample];
-                sample[RIGHTCHANNEL] = m_outBuff[m_curSample];
-                if(!playSample(sample)) {
-                    log_e("can't send");
-                    return false;
-                } // Can't send
-                m_validSamples--;
-                m_curSample++;
+    uint32_t frames[64];
+    unsigned used=0;
+    while(m_validSamples){
+        const int offset=m_curSample++;
+        const uint16_t packed=m_outBuff[offset];
+        const unsigned repeats=(bits==8 && channels==1)?2:1;
+        for(unsigned part=0;part<repeats;++part){
+            int16_t left,right;
+            if(bits==8){
+                left=part ? packed>>8 : packed & 255;
+                right=channels==2 ? packed>>8 : left;
+            }else{
+                left=m_outBuff[offset*channels];
+                right=channels==2 ? m_outBuff[offset*2+1] : left;
+            }
+            if(m_f_forceMono)left=right=(int(left)+right)/2;
+            int16_t sample[2];
+            sample[LEFTCHANNEL]=left;sample[RIGHTCHANNEL]=right;
+            frames[used++]=prepareSample(sample);
+            if(used==64 || (m_validSamples==1 && part+1==repeats)){
+                const uint8_t* data=reinterpret_cast<const uint8_t*>(frames);
+                size_t remaining=used*sizeof(frames[0]);
+                while(remaining){
+                    size_t written=0;
+                    esp_err_t err=i2s_write((i2s_port_t)m_i2s_num,data,remaining,&written,100);
+                    if(err!=ESP_OK || !written){
+                        log_e("I2S write failed (%d)",err);
+                        m_validSamples=0;m_curSample=0;
+                        return false;
+                    }
+                    if(m_f_running)m_lastAudioOutput=millis();
+                    data+=written;remaining-=written;
+                }
+                used=0;
             }
         }
-        if(getChannels() == 2) {
-            m_curSample = 0;
-            while(m_validSamples) {
-                if(!m_f_forceMono) { // stereo mode
-                    sample[LEFTCHANNEL]  = m_outBuff[m_curSample * 2];
-                    sample[RIGHTCHANNEL] = m_outBuff[m_curSample * 2 + 1];
-                }
-                else { // mono mode, #100
-                    int16_t xy = (m_outBuff[m_curSample * 2] + m_outBuff[m_curSample * 2 + 1]) / 2;
-                    sample[LEFTCHANNEL] = xy;
-                    sample[RIGHTCHANNEL] = xy;
-                }
-                playSample(sample);
-                m_validSamples--;
-                m_curSample++;
-            }
-        }
-        m_curSample = 0;
-        return true;
+        --m_validSamples;
     }
-    log_e("BitsPer Sample must be 8 or 16!");
-    m_validSamples = 0;
-    stopSong();
-    return false;
+    m_curSample=0;
+    return true;
 }
 
 /*
@@ -2530,7 +2486,28 @@ uint16_t Audio::get_VUlevel(uint16_t dimension){
 }
 //---------------------------------------------------------------------------------------------------------------------
 
+bool Audio::pollConnection() {
+    if(!m_pendingConnection) return false;
+    auto job=m_pendingConnection;
+    StreamConnection::launch(job);
+    if(!job->done.load()) return true;
+    m_pendingConnection.reset();
+    m_connectionPending.store(false);
+    if(!job->success){
+        setConnectionError(job->error);
+        AUDIO_ERROR("%s",job->error.c_str());
+        m_f_running=false;
+        return true;
+    }
+    m_activeConnection=job;
+    _client=job->socket();
+    setDatamode(HTTP_RESPONSE_HEADER);
+    return false;
+}
+
 void Audio::loop() {
+    if(m_mediaPaused){vTaskDelay(1);return;}
+    if(pollConnection()){vTaskDelay(1);return;}
     if(!m_f_running) {
       vuLeft=0; vuRight=0;
       vTaskDelay(2);
@@ -3033,12 +3010,30 @@ void Audio::processLocalFile() {
     }
     //----------------------------------------------------------------------------------------------------
 
-    bytesAddedToBuffer = audiofile.read(InBuff.getWritePtr(), bytesCanBeWritten);
+    if(m_growingFS) {
+        bytesCanBeWritten=KinderProgressive::readable(getFilePos(),m_growingPublished,bytesCanBeWritten);
+        uint32_t available=KinderProgressive::readable(getFilePos(),m_growingPublished,UINT32_MAX)+InBuff.bufferFilled();
+        if(KinderProgressive::waitForData(m_growingPublished==m_growingExpected,available,m_growingWaiting)){m_growingWaiting=true;return;}
+        m_growingWaiting=false;
+    }
+    if(m_readFailures && (int32_t)(millis()-m_readRetryAt)<0)return;
+    const uint32_t readPosition=audiofile.position();
+    bytesAddedToBuffer = bytesCanBeWritten?audiofile.read(InBuff.getWritePtr(), bytesCanBeWritten):0;
     if(bytesAddedToBuffer > 0) {
         InBuff.bytesWritten(bytesAddedToBuffer);
     }
 
-    if(bytesAddedToBuffer == -1) bytesAddedToBuffer = 0; // read error? eof?
+    // Zero before the known file end is an I/O failure, not EOF. Never advance
+    // the playlist or erase its resume checkpoint on a transient SD read error.
+    if(bytesCanBeWritten && bytesAddedToBuffer<=0 &&
+       readPosition<(m_growingFS?m_growingPublished:audiofile.size())){
+        if(++m_readFailures<=3){
+            ++sdReadRetries;audiofile.seek(readPosition);m_readRetryAt=millis()+100*m_readFailures;return;
+        }
+        setConnectionError("SD-Lesefehler nach 3 Wiederholungen");stopSong();return;
+    }
+    if(bytesAddedToBuffer>0)m_readFailures=0;
+    if(bytesAddedToBuffer == -1) bytesAddedToBuffer = 0;
     bytesCanBeRead = InBuff.bufferFilled();
     if(bytesCanBeRead > InBuff.getMaxBlockSize()) bytesCanBeRead = InBuff.getMaxBlockSize();
     if(bytesCanBeRead == InBuff.getMaxBlockSize()) { // mp3 or aac frame complete?
@@ -3058,6 +3053,9 @@ void Audio::processLocalFile() {
         return;
     }
 
+    if(!bytesAddedToBuffer && m_growingFS) {
+        m_growingWaiting=true;return; // EOF is valid only after successful finalization clears m_growingFS
+    }
     if(!bytesAddedToBuffer) {  // eof
         bytesCanBeRead = InBuff.bufferFilled();
         if(bytesCanBeRead > 200){
@@ -3104,83 +3102,85 @@ void Audio::processLocalFile() {
 }
 //----------------------------------------------------------------------------------------------------------------------
 void Audio::processWebStream() {
+    const size_t frame = InBuff.getMaxBlockSize();
+    static bool playing;
+    static uint32_t chunkSize, headerSize;
+    static bool haveDigit, extension;
+    static uint32_t lastReceived;
 
-    const uint16_t  maxFrameSize = InBuff.getMaxBlockSize();    // every mp3/aac frame is not bigger
-    static bool     f_tmr_1s;
-    static bool     f_stream;                                   // first audio data received
-    static uint8_t  cnt_slow;
-    static uint32_t chunkSize;                                  // chunkcount read from stream
-    static uint32_t tmr_1s;                                     // timer 1 sec
-    static uint32_t loopCnt;                                    // count loops if clientbuffer is empty
-
-    // first call, set some values to default  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-    if(m_f_firstCall) { // runs only ont time per connection, prepare for start
+    if (m_f_firstCall) {
         m_f_firstCall = false;
-        f_stream = false;
-        cnt_slow = 0;
+        playing = false;
+        liveTargetBytes=65536;
         chunkSize = 0;
-        loopCnt = 0;
-        tmr_1s = millis();
+        headerSize=0;haveDigit=false;extension=false;
+        lastReceived = millis();
         m_metacount = m_metaint;
-        readMetadata(0, true); // reset all static vars
+        readMetadata(0, true);
     }
-
-    if(getDatamode() != AUDIO_DATA) return;              // guard
-    uint32_t availableBytes = _client->available();      // available from stream
-    // chunked data tramsfer - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-    if(m_f_chunked && availableBytes){
-        uint8_t readedBytes = 0;
-        if(!chunkSize) chunkSize = chunkedDataTransfer(&readedBytes);
-        availableBytes = min(availableBytes, chunkSize);
-    }
-    // we have metadata  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-    if(m_f_metadata && availableBytes){
-        if(m_metacount == 0) {chunkSize -= readMetadata(availableBytes); return;}
-        availableBytes = min(availableBytes, m_metacount);
-    }
-    // timer, triggers every second  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-    if((tmr_1s + 1000) < millis()) {
-        f_tmr_1s = true;                                        // flag will be set every second for one loop only
-        tmr_1s = millis();
-    }
-    // if the buffer is often almost empty issue a warning - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-    if(InBuff.bufferFilled() > maxFrameSize) {f_tmr_1s = false; cnt_slow = 0; loopCnt = 0;}
-    if(f_tmr_1s){
-        cnt_slow ++;
-        if(cnt_slow > 50){cnt_slow = 0; f_tmr_1s = false; AUDIO_INFO("slow stream, dropouts are possible");}
-    }
-    // if the buffer can't filled for several seconds try a new connection - - - - - - - - - - - - - - - - - - - - - - -
-    if(f_stream && !availableBytes){
-        loopCnt++;
-        if(loopCnt > 200000) {              // wait several seconds
-            AUDIO_INFO("Stream lost -> try new connection");
-            connecttohost(m_lastHost);
-            return;
+    if (getDatamode() != AUDIO_DATA) return;
+    for(unsigned pass=0;pass<8;++pass){
+        uint32_t availableBytes = _client->available();
+        if(!availableBytes || !InBuff.freeSpace())break;
+        bool progressed=false;
+        if(m_f_chunked && availableBytes){
+            for(unsigned i=0; !chunkSize && availableBytes && i<64; ++i){
+                int c=_client->read();
+                if(c<0)break;
+                --availableBytes;progressed=true;
+                if(c=='\n'){
+                    if(haveDigit && !headerSize){setConnectionError("Stream beendet oder ungueltige Chunk-Daten");stopSong();return;}
+                    chunkSize=headerSize;headerSize=0;haveDigit=false;extension=false;
+                }else if(c==';') extension=true;
+                else if(!extension && c!='\r'){
+                    int digit=(c>='0'&&c<='9')?c-'0':(c>='a'&&c<='f')?c-'a'+10:(c>='A'&&c<='F')?c-'A'+10:-1;
+                    if(digit<0 || headerSize>UINT32_MAX/16){setConnectionError("Stream beendet oder ungueltige Chunk-Daten");stopSong();return;}
+                    headerSize=headerSize*16+digit;haveDigit=true;
+                }
+            }
+            availableBytes = min(availableBytes, chunkSize);
         }
-    }
-    // buffer fill routine - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-    if(availableBytes) {
-        availableBytes = min(availableBytes, (uint32_t)InBuff.writeSpace());
-        int16_t bytesAddedToBuffer = _client->read(InBuff.getWritePtr(), availableBytes);
-
-        if(bytesAddedToBuffer > 0) {
-            if(m_f_metadata)            m_metacount  -= bytesAddedToBuffer;
-            if(m_f_chunked)             chunkSize    -= bytesAddedToBuffer;
-            InBuff.bytesWritten(bytesAddedToBuffer);
+        if(m_f_metadata && availableBytes){
+            if(m_metacount == 0) {
+                uint16_t used=readMetadata(min(availableBytes,uint32_t(UINT16_MAX)));
+                if(m_f_chunked)chunkSize-=used;
+                if(used){lastReceived=millis();progressed=true;}
+                availableBytes=0;
+            }
+            availableBytes = min(availableBytes, m_metacount);
         }
-
-        if(InBuff.bufferFilled() > maxFrameSize && !f_stream) {  // waiting for buffer filled
-            f_stream = true;  // ready to play the audio data
-            AUDIO_INFO("stream ready");
+    
+        if (availableBytes) {
+            size_t count = min(availableBytes, (uint32_t)InBuff.writeSpace());
+            if (count) {
+                int received = _client->read(InBuff.getWritePtr(), count);
+                if (received > 0) {
+                    lastReceived = millis();
+                    if (m_f_metadata) m_metacount -= received;
+                    if (m_f_chunked) chunkSize -= received;
+                    InBuff.bytesWritten(received);progressed=true;
+                }
+            }
         }
-        if(!f_stream) return;
+        if(!progressed)break;
     }
 
-    // play audio data - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-    if(f_stream){
-        static uint8_t cnt = 0;
-        cnt++;
-        if(cnt == 3){playAudioData(); cnt = 0;}
+    const size_t filled = InBuff.bufferFilled();
+    const size_t capacity = filled + InBuff.freeSpace();
+    // Accumulate a reserve at startup and after an underrun. Respect small RAM buffers.
+    if (filled < frame && playing){
+        ++liveUnderruns;
+        liveTargetBytes=min(liveTargetBytes*2U, uint32_t(196608));
+        playing=false;
+    }
+    const size_t target=min(capacity,max(frame,min(capacity*3/4,size_t(liveTargetBytes))));
+    streamCapacity=capacity;streamBuffered=filled;streamTarget=target;
+    if (!playing && filled >= target && filled >= frame) playing = true;
+    if (playing) {
+        playAudioData();
+    } else if (millis() - lastReceived >= 15000U) {
+        setConnectionError("Stream liefert seit 15 Sekunden keine Audiodaten");
+        stopSong(); // The Classic controller owns the bounded reconnect budget.
     }
 }
 //---------------------------------------------------------------------------------------------------------------------
@@ -3525,54 +3525,22 @@ void Audio::playAudioData(){
 }
 //---------------------------------------------------------------------------------------------------------------------
 bool Audio::parseHttpResponseHeader() { // this is the response to a GET / request
-    static uint32_t notavailablefor = 0;
-    if(getDatamode() != HTTP_RESPONSE_HEADER) return false;
-    if(_client->available() == 0) {
-      if (notavailablefor == 0) notavailablefor = millis();
-      if (millis() - notavailablefor > HEADER_TIMEOUT) {
-        notavailablefor = 0;
-        if(audio_showstation) audio_showstation("");
-        if(audio_icydescription) audio_icydescription("");
-        if(audio_icyurl) audio_icyurl("");
-        AUDIO_ERROR("Host not available");
-        m_lastHost[0] = '\0';
-        setDatamode(AUDIO_NONE);
-        stopSong();
-      }
-      return false;
-    }
-    notavailablefor = 0;
-    char rhl[512]; // responseHeaderline
-    bool ct_seen = false;
-    uint32_t ctime = millis();
-    uint32_t timeout = 2500; // ms
-    while(true){  // outer while
-        uint16_t pos = 0;
-        if((millis() - ctime) > timeout) {
-            log_e("timeout");
-            goto exit;
-        }
+    if(getDatamode()!=HTTP_RESPONSE_HEADER)return false;
+    auto &rhl=m_headerLine;
+    bool &ct_seen=m_headerContentType, &redirect=m_headerRedirect;
+    if(millis()-m_headerStarted>HEADER_TIMEOUT){AUDIO_ERROR("Zeitlimit beim HTTP-Header");goto exit;}
+    for(unsigned lines=0;lines<8;++lines){
+        bool complete=false;
         while(_client->available()){
-            uint8_t b = _client->read();
-            if(b == '\n') {
-                if(!pos){ // empty line received, is the last line of this responseHeader
-                    if(ct_seen) goto lastToDo;
-                    else goto exit;
-                }
-                break;
-            }
-            if(b == '\r') rhl[pos] = 0;
-            if(b < 0x20) continue;
-            rhl[pos] = b;
-            pos++;
-            if(pos == 511){pos = 510; continue;}
-            if(pos == 510){
-                rhl[pos] = '\0';
-                if(m_f_Log) log_i("responseHeaderline overflow");
-            }
-        } // inner while
-
-        if(!pos){vTaskDelay(3); continue;}
+            int byteRead=_client->read();
+            if(byteRead<0)break;
+            if(byteRead=='\n'){complete=true;break;}
+            if(byteRead>=0x20 && m_headerLength+1<sizeof(rhl))rhl[m_headerLength++]=byteRead;
+        }
+        if(!complete)return false;
+        size_t pos=m_headerLength;
+        rhl[pos]=0;m_headerLength=0;
+        if(!pos){if(ct_seen)goto lastToDo;goto exit;}
 
         if(m_f_Log) {log_i("httpResponseHeader: %s", rhl);}
 
@@ -3584,52 +3552,50 @@ bool Audio::parseHttpResponseHeader() { // this is the response to a GET / reque
         }
 
         if(startsWith(rhl, "HTTP/")){ // HTTP status error code
+            if(strlen(rhl)<12){AUDIO_ERROR("Ungueltige HTTP-Statuszeile");goto exit;}
             char statusCode[5];
             statusCode[0] = rhl[9];
             statusCode[1] = rhl[10];
             statusCode[2] = rhl[11];
             statusCode[3] = '\0';
             int sc = atoi(statusCode);
-            if(sc > 310){ // e.g. HTTP/1.1 301 Moved Permanently
+            redirect = sc==301 || sc==302 || sc==303 || sc==307 || sc==308;
+            if(sc > 310){
+                AUDIO_ERROR("HTTP %d: Streamserver lehnt die Anfrage ab",sc);
                 if(audio_showstreamtitle) audio_showstreamtitle(rhl);
                 goto exit;
             }
         }
 
-        else if(startsWith(rhl, "content-type:")){ // content-type: text/html; charset=UTF-8
-            int idx = indexOf(rhl + 13, ";");
-            if(idx >0) rhl[13 + idx] = '\0';
-            if(parseContentType(rhl + 13)) ct_seen = true;
+        else if(redirect && startsWith(rhl,"location:")){
+            String next=rhl+9;next.trim();
+            String base=m_lastHost;
+            int scheme=base.indexOf("://");
+            int slash=base.indexOf('/',scheme+3);
+            String origin=slash<0?base:base.substring(0,slash);
+            if(next.startsWith("//")) next=base.substring(0,scheme+1)+next;
+            else if(next.startsWith("/")) next=origin+next;
+            else if(!next.startsWith("http://")&&!next.startsWith("https://")){
+                if(next.indexOf(':')>=0||next.isEmpty())goto exit;
+                int query=base.indexOf('?');if(query>=0)base.remove(query);
+                next=next.startsWith("?")?base+next:(slash<0?base+"/":base.substring(0,base.lastIndexOf('/')+1))+next;
+            }
+            if(next==m_lastHost || ++m_redirectCount>8){AUDIO_ERROR("Zu viele Weiterleitungen");goto exit;}
+            unsigned count=m_redirectCount;
+            bool connected=connecttohost(next.c_str());
+            m_redirectCount=count;
+            return connected;
+        }
+        else if(redirect) continue;
+        else if(startsWith(rhl,"content-type:")){
+            char* value=rhl+13;trim(value);
+            char* separator=strchr(value,';');if(separator)*separator=0;
+            if(parseContentType(value))ct_seen=true;
             else goto exit;
         }
 
-        else if(startsWith(rhl, "location:")) {
-            int pos = indexOf(rhl, "http", 0);
-            if(pos >= 0){
-                const char* c_host = (rhl + pos);
-                if(strcmp(c_host, m_lastHost) != 0) { // prevent a loop
-                    int pos_slash = indexOf(c_host, "/", 9);
-                    if(pos_slash > 9){
-                        if(!strncmp(c_host, m_lastHost, pos_slash)){
-                            AUDIO_INFO("redirect to new extension at existing host \"%s\"", c_host);
-                            if(m_playlistFormat == FORMAT_M3U8) {
-                                strcpy(m_lastHost, c_host);
-                                m_f_m3u8data = true;
-                            }
-                            httpPrint(c_host);
-                            while(_client->available()) _client->read(); // empty client buffer
-                            return true;
-                        }
-                    }
-                    AUDIO_INFO("redirect to new host \"%s\"", c_host);
-                    connecttohost(c_host);
-                    return true;
-                }
-            }
-        }
-
         else if(startsWith(rhl, "content-encoding:")){
-            if(indexOf(rhl, "gzip")){
+            if(indexOf(rhl, "gzip")>=0){
                 AUDIO_INFO("can't extract gzip");
                 goto exit;
             }
@@ -3727,6 +3693,7 @@ bool Audio::parseHttpResponseHeader() { // this is the response to a GET / reque
         }
         else {;}
     } // outer while
+    return false;
 
     exit:  // termination condition
         if(audio_showstation) audio_showstation("");
@@ -4308,6 +4275,7 @@ bool Audio::setPinout(uint8_t BCLK, uint8_t LRC, uint8_t DOUT, int8_t DIN, int8_
 //---------------------------------------------------------------------------------------------------------------------
 uint32_t Audio::getFileSize() {
     if(!audiofile) return 0;
+    if(m_growingFS)return m_growingExpected;
     uint32_t s = audiofile.size();
     return s;
 }
@@ -4478,7 +4446,7 @@ void Audio::setI2SCommFMT_LSB(bool commFMT) {
     i2s_driver_install  ((i2s_port_t)m_i2s_num, &m_i2s_config, 0, NULL);
 }
 //---------------------------------------------------------------------------------------------------------------------
-bool Audio::playSample(int16_t sample[2]) {
+uint32_t Audio::prepareSample(int16_t sample[2]) {
 
     if (getBitsPerSample() == 8) { // Upsample from unsigned 8 bits to signed 16 bits
         sample[LEFTCHANNEL]  = ((sample[LEFTCHANNEL]  & 0xff) -128) << 8;
@@ -4499,17 +4467,7 @@ bool Audio::playSample(int16_t sample[2]) {
     if(m_f_internalDAC) {
         s32 += 0x80008000;
     }
-    m_i2s_bytesWritten = 0;
-    esp_err_t err = i2s_write((i2s_port_t) m_i2s_num, (const char*) &s32, sizeof(uint32_t), &m_i2s_bytesWritten, 100);
-    if(err != ESP_OK) {
-        log_e("ESP32 Errorcode %i", err);
-        return false;
-    }
-    if(m_i2s_bytesWritten < 4) {
-        log_e("Can't stuff any more in I2S..."); // increase waitingtime or outputbuffer
-        return false;
-    }
-    return true;
+    return s32;
 }
 //---------------------------------------------------------------------------------------------------------------------
 void Audio::setTone(int8_t gainLowPass, int8_t gainBandPass, int8_t gainHighPass){
@@ -4617,8 +4575,8 @@ void Audio::IIR_calculateCoefficients(int8_t G0, int8_t G1, int8_t G2){  // Infi
     if(G2 > 6) G2 = 6;
 
     const float FcLS   =   80;  // Frequency LowShelf[Hz] //500
-    const float FcPKEQ = 3000;  // Frequency PeakEQ[Hz]
-    const float FcHS   = 6000;  // Frequency HighShelf[Hz]
+    const float FcPKEQ = fminf(3000.0f, getSampleRate()*0.35f);  // Frequency PeakEQ[Hz]
+    const float FcHS   = fminf(6000.0f, getSampleRate()*0.45f);  // Frequency HighShelf[Hz]
 
     float K, norm, Q, Fc, V ;
 
@@ -5022,22 +4980,24 @@ uint16_t Audio::readMetadata(uint16_t maxBytes, bool first) {
     if(!maxBytes) return 0;  // guard
 
     if(!metalen) {
-        int b = _client->read();   // First byte of metadata?
-        metalen = b * 16 ;                              // New count for metadata including length byte
-        if(metalen > 512){
-            AUDIO_INFO("Metadata block to long! Skipping all Metadata from now on.");
-            m_f_metadata = false;                        // expect stream without metadata
-            return 1;
-        }
-        pos_ml = 0; chbuf[pos_ml] = 0;                   // Prepare for new line
+        int lengthByte = _client->read();
+        if(lengthByte < 0) return 0;
+        metalen = lengthByte * 16;
         res = 1;
+        pos_ml = 0;
+        if(!metalen){m_metacount=m_metaint;return res;}
     }
-    if(!metalen) {m_metacount = m_metaint; return res;} // metalen is 0
-    uint16_t a = _client->readBytes(&chbuf[pos_ml], min((uint16_t)(metalen - pos_ml), (uint16_t)(maxBytes -1)));
-    res += a;
-    pos_ml += a;
+    uint8_t discard[64];
+    const size_t keep = sizeof(chbuf)-1;
+    bool storing = pos_ml < keep;
+    size_t count = min(size_t(maxBytes-res),size_t(metalen-pos_ml));
+    count=min(count,storing ? keep-pos_ml : sizeof(discard));
+    if(count){
+        int got=_client->read(storing ? reinterpret_cast<uint8_t*>(chbuf+pos_ml) : discard,count);
+        if(got>0){pos_ml+=got;res+=got;}
+    }
     if(pos_ml == metalen) {
-        chbuf[pos_ml] = '\0';
+        chbuf[min(size_t(pos_ml),keep)] = 0;
         if(strlen(chbuf)) {                             // Any info present?
             // metaline contains artist and song name.  For example:
             // "StreamTitle='Don McLean - American Pie';StreamUrl='';"
@@ -5071,7 +5031,7 @@ size_t Audio::chunkedDataTransfer(uint8_t* bytes){
             return 0;
         }
         b = _client->read();
-        *bytes++;
+        if(b>=0 && *bytes<UINT8_MAX)++(*bytes);
         if(b < 0) continue;  // -1 no data available
         if(b == '\n') break;
         if(b < '0') continue;

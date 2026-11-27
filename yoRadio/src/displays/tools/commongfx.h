@@ -30,17 +30,24 @@ class DspCore: public yoDisplay {
       #endif
     }
     inline void drawLogo(uint16_t top) {
-      #if DSP_MODEL!=DSP_SSD1306x32
-        drawBitmap((width()  - LOGO_WIDTH ) / 2, top, logo, LOGO_WIDTH, LOGO_HEIGHT, 1);
-      #else
-        setTextSize(1); setCursor((width() - 6*CHARWIDTH) / 2, 0); setTextColor(TFT_FG, TFT_BG); print(utf8Rus("ёRadio", false));
-      #endif
+      setFont();
+      setTextSize(1);
+      setTextWrap(false);
+      setTextColor(1);
+      setCursor((width() - 60) / 2, top);
+      print("KinderRadio");
       display();
     }
     #else
       #ifndef DSP_LCD
       inline void loop(bool force=false){}
-      inline void drawLogo(uint16_t top){ drawRGBBitmap((width() - LOGO_WIDTH) / 2, top, logo, LOGO_WIDTH, LOGO_HEIGHT); }
+      inline void drawLogo(uint16_t top){
+        uint8_t scale = width() >= 240 ? 3 : (width() >= 128 ? 2 : 1);
+        setFont(); setTextSize(scale); setTextWrap(false); setTextColor(0xFFFF);
+        setCursor((width() - 60 * scale) / 2, top);
+        print("KinderRadio");
+        setTextSize(1);
+      }
       #endif
     #endif
     #ifdef DSP_LCD

@@ -1,0 +1,55 @@
+CHECK admin_qr_test.py
+Actual QR state functions: no automatic display, AP/offline/zero-IP rejected, manual LAN URL, persistent view, address refresh, disconnect closes, reconnect stays closed, dismiss without stopping playback and matrix bounds passed. QR encoder mocked.
+CHECK connection_worker_test.py
+Connection worker: cancellation retains socket lifetime, latest request waits for previous handshake, success/error/task-allocation failure cleaned up.
+CHECK download_controls_test.py
+Actual encoder click: menu action deferred; download cancel avoids locked guard; playback toggle deferred to the owning loop.
+CHECK folder_handles_test.py
+Nested folder removal: nine levels with a five-handle filesystem limit, peak two handles, no leaks.
+CHECK growing_audio_test.py
+Actual growing-file reader: cached sizes, underflow/refill, no premature EOF, byte-exact handover and resume passed (ASan/UBSan; decoder/FS simulated).
+CHECK http_header_progress_test.py
+HTTP header reader: byte-wise fragmentation, multiple lines, empty poll and deadline; no busy waiting.
+CHECK https_redirect_test.py
+Actual beginProgressive: direct HTTPS, multi-host redirects, HTTP/HTTPS transitions, relative locations, 404, rejected certificate and redirect limit passed. Old one-time TLS setup reproduces failure. TLS transport simulated with Core 3.1.1 reset behavior.
+CHECK i2s_frames_test.py
+PCM output byte-exact for 8/16-bit mono and stereo, forced mono, partial writes and final partial batch.
+CHECK icy_metadata_test.py
+ICY metadata consumed byte-exact through 4080 bytes in 1–3-byte fragments. Next audio byte preserved.
+CHECK live_stream_test.py
+Actual processWebStream with simulated transport and decoder: startup reserve, starvation/refill, bounded thresholds, stalls handed to the bounded controller (no internal reconnect) passed.
+CHECK menu_encoder_test.py
+Encoder timing simulation passed: bounce, two menu confirmations, long press and player double click. Menu display lock and unchanged-frame guards checked.
+CHECK page_lifecycle_test.py
+Actual page removal/destructor: all 32 widgets destroyed once, repeated removal safe; ASan/UBSan passed.
+CHECK pause_resume_test.py
+Actual pause toggle: repeated pause/resume preserves session/file; stopped and stream sessions rejected; loop guard checked.
+CHECK podcast_pages_test.py
+Actual episode paging/lookup functions: 314 records, pages 0/25/300, lookup of final episode passed.
+CHECK podcast_range_test.py
+Actual asynchronous podcast reconnect: validated ranges/TLS headers; no GET in caller; safe adoption/cancellation, single worker, task failure cleanup (ASan/UBSan).
+CHECK progressive_download_test.py
+Actual download poll: early start, one start, completed handover, short files, resume threshold, cancel, disconnect, timeout, disk/read/finalization failure passed (host mocks; ASan/UBSan).
+CHECK rfid_crud_test.py
+Actual RFID CRUD branch (host String, trimmed fixture names): create/normalized UID/update/no duplicate/delete/invalid source/invalid UID/save-failure rollback passed.
+CHECK rfid_dispatch_test.py
+Actual RFID polling with fake reader: disabled/init/learn without play/held card/reinsert/unknown/missing target/station/playlist/podcast/learn timeout passed.
+CHECK rfid_latest_test.py
+Actual latestPodcast flow (String adapted for host): unsorted dates/timezones, refresh each start, resume flag, offline/failure/empty index and undated fallback passed.
+CHECK sd_mount_test.py
+SD mount control-flow tests passed: primary mount, both fallbacks, total failure, unreadable root, already mounted; no format requested.
+CHECK station_import_test.py
+Actual station import: merge, replace, ID preservation, RFID protection, duplicates, save rollback passed
+CHECK stream_endpoint_test.py
+Stream endpoint regression cases passed.
+CHECK stream_recovery_test.py
+Actual stream recovery: 1/2/3-second backoff, at most three retries including immediate failures; no accidental local-file restart.
+CHECK stream_ring_test.py
+Audio ring buffer: exact drain, fill and wrap verified at every offset.
+CHECK upload_blocks_test.py
+Upload: byte-exact through 1 MiB, 16 KiB writes, empty/final partial block, disk failure, cancellation, truncation and excess data.
+CHECK wifi_auth_test.py
+Actual WLAN auth filter: WPA3 and WPA2/WPA3 allowed; existing personal modes preserved; WEP/Enterprise/unknown rejected. No hardware connection test.
+All page scripts parse; upload sends the original File, raw content type, UTF-8 path and length; progress is cleared. XHR simulated.
+CSV round-trip, UTF-8, quotes, delimiters, legacy format and invalid input tests passed
+Checks: 28 Failed: []

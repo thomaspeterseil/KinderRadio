@@ -1,0 +1,14 @@
+Subject: License provenance of the bundled Helix decoders in yoRadio / ESP32-audioI2S
+
+Hello,
+
+I am preparing KinderRadio, an educational adaptation of yoRadio, for publication as a fork. My source baseline reports yoRadio 0.9.720. Its MP3 and AAC decoder files identify themselves as libhelix_HMP3DECODER/libhelix_HAACDECODER and carry update dates in May 2022.
+
+The repository-level license is GPLv3, including the historical ESP32-audioI2S LICENSE. However, comparable Helix sources carry RealNetworks RPSL/RCSL notices. Could you point me to the exact upstream revision and licensing permission applicable to these bundled decoder files, including any GPL-compatible alternative license? I would like to preserve the correct notices and avoid assuming that the repository-level GPL notice resolves the decoder provenance.
+
+I can provide file hashes and the source snapshot. Thank you for your work and for any pointers.
+
+Kind regards,
+Thomas Peterseil
+
+DRAFT ONLY – not sent.

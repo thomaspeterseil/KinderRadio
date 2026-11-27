@@ -1,0 +1,5 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');const s=fs.readFileSync(__dirname+'/../web/classic.html','utf8');vm.runInThisContext(s.slice(s.indexOf('function parseStationCSV'),s.indexOf('let state,token')));
+const entries=[{name:'Österreich; "Musik"',url:'https://example.org/live?a=1&b=2'},{name:'Grüße',url:'http://example.org:8012/radio'}];assert.deepStrictEqual(parseStationCSV(exportStationCSV(entries)),entries);
+assert.deepStrictEqual(parseStationCSV('Name,URL\r\nRadio,https://example.org/a'),[{name:'Radio',url:'https://example.org/a'}]);assert.equal(parseStationCSV('Radio\thttps://example.org/a\t0')[0].name,'Radio');
+for(const t of ['"broken;https://example.org/a','a;file:///x','a;https://example.org/a\na;https://example.org/a','a;b;c','a;https://example.org/ a','"a"x;https://example.org/a','"line\nbreak";https://example.org/a',''])assert.throws(()=>parseStationCSV(t),t);
+assert.throws(()=>parseStationCSV(Array.from({length:41},(_,i)=>`s${i};https://example.org/${i}`).join('\n')));console.log('CSV round-trip, UTF-8, quotes, delimiters, legacy format and invalid input tests passed');

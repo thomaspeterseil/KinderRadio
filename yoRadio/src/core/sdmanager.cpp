@@ -25,19 +25,51 @@ SPIClass  SDSPI(HSPI);
 SDManager sdman(FSImplPtr(new VFSImpl()));
 
 bool SDManager::start(){
-  ready = begin(SDC_CS, SDREALSPI, SDSPISPEED);
-  vTaskDelay(10);
-  if(!ready) ready = begin(SDC_CS, SDREALSPI, SDSPISPEED);
-  vTaskDelay(20);
-  if(!ready) ready = begin(SDC_CS, SDREALSPI, SDSPISPEED);
-  vTaskDelay(50);
-  if(!ready) ready = begin(SDC_CS, SDREALSPI, SDSPISPEED);
-  return ready;
+  if (ready) return true;
+  mountAttempts = 0;
+  mountFrequency = 0;
+  const uint32_t speeds[] = {SDSPISPEED, 4000000UL, 1000000UL};
+  for (uint32_t speed : speeds) {
+    end();
+    // Only reset the dedicated SD bus; never reset a shared display/audio bus.
+#if defined(SD_SPIPINS)
+    SDREALSPI.end();
+    SDREALSPI.begin(SD_SPIPINS, SDC_CS);
+#endif
+    pinMode(SDC_CS, OUTPUT);
+    digitalWrite(SDC_CS, HIGH);
+    delay(50);
+    ++mountAttempts;
+    Serial.printf("[KinderRadio SD] Mount attempt %u at %lu Hz, CS=%u\n", mountAttempts, (unsigned long)speed, SDC_CS);
+    // Never format a user's card, including after a failed mount.
+    if (!begin(SDC_CS, SDREALSPI, speed, "/sd", 5, false)) {
+      mountError = "mount_failed";
+      continue;
+    }
+    File root = open("/");
+    bool rootOK = root && root.isDirectory();
+    root.close();
+    if (!rootOK) {
+      mountError = "root_unreadable";
+      continue;
+    }
+    ready = true;
+    mountFrequency = speed;
+    mountError = "ok";
+    Serial.printf("[KinderRadio SD] Mounted at %lu Hz\n", (unsigned long)speed);
+    return true;
+  }
+  end();
+  ready = false;
+  Serial.printf("[KinderRadio SD] Failed: %s\n", mountError);
+  return false;
 }
 
 void SDManager::stop(){
   end();
   ready = false;
+  mountFrequency = 0;
+  mountError = "stopped";
 }
 #include "diskio_impl.h"
 bool SDManager::cardPresent() {

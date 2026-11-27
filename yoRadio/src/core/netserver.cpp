@@ -8,8 +8,11 @@
 #include "telnet.h"
 #include "display.h"
 #include "network.h"
+#include "wifiwizard.h"
+#include "wifiwizardlist.h"
 #include "mqtt.h"
 #include "controls.h"
+#include "classic.h"
 #include "commandhandler.h"
 #include "timekeeper.h"
 #include "../displays/dspcore.h"
@@ -69,6 +72,142 @@ char* updateError() {
   return netserver.nsBuf;
 }
 
+// Provisioning is available on the local AP and the connected LAN.
+static volatile uint32_t wifiWizardRebootAt = 0;
+static bool wifiWizardScanStarted = false;
+static bool wifiWizardAllowed(AsyncWebServerRequest *request) {
+  if (network.status == SOFT_AP || network.status == CONNECTED) return true;
+  request->send(403, "application/json", "{\"error\":\"Der WLAN-Assistent ist nur im KinderRadio-AP-Modus verfügbar.\"}");
+  return false;
+}
+static String wifiWizardJson(const String &value) {
+  String out = "\"";
+  for (size_t i=0; i<value.length(); ++i) {
+    const unsigned char c=value[i];
+    if(c=='"' || c=='\\') { out+='\\'; out+=(char)c; }
+    else if(c<32) { char escaped[7]; snprintf(escaped,sizeof(escaped),"\\u%04x",c); out+=escaped; }
+    else out+=(char)c;
+  }
+  return out+'"';
+}
+static void wifiWizardReply(AsyncWebServerRequest *request,int code,const String &body) {
+  AsyncWebServerResponse *response=request->beginResponse(code,"application/json",body);
+  response->addHeader("Cache-Control","no-store");request->send(response);
+}
+static bool wifiWizardField(const String &value,size_t maxLength,bool required) {
+  if(value.length()>maxLength || (required && !value.length())) return false;
+  for(size_t i=0;i<value.length();++i) if((uint8_t)value[i]<32 || value[i]==127) return false;
+  return true;
+}
+static bool wifiWizardAuthSupported(wifi_auth_mode_t auth) {
+  return auth==WIFI_AUTH_OPEN || auth==WIFI_AUTH_WPA_PSK ||
+    auth==WIFI_AUTH_WPA2_PSK || auth==WIFI_AUTH_WPA_WPA2_PSK ||
+    auth==WIFI_AUTH_WPA3_PSK || auth==WIFI_AUTH_WPA2_WPA3_PSK;
+}
+static void wifiWizardRoutes() {
+  webserver.on("/wifi/scan",HTTP_POST,[](AsyncWebServerRequest *request){
+    if(!wifiWizardAllowed(request))return;
+    if(wifiWizardRebootAt){wifiWizardReply(request,409,"{\"error\":\"Das Radio startet gerade neu.\"}");return;}
+    if(WiFi.scanComplete()!=WIFI_SCAN_RUNNING) {
+      WiFi.scanDelete();
+      // scanNetworks enables STA alongside AP; the setup hotspot stays available.
+      const int result=WiFi.scanNetworks(true,false);
+      wifiWizardScanStarted=result!=WIFI_SCAN_FAILED;
+      if(!wifiWizardScanStarted){wifiWizardReply(request,503,"{\"error\":\"WLAN-Suche konnte nicht gestartet werden.\"}");return;}
+    }
+    wifiWizardReply(request,202,"{\"scanning\":true}");
+  });
+  webserver.on("/wifi/scan",HTTP_GET,[](AsyncWebServerRequest *request){
+    if(!wifiWizardAllowed(request))return;
+    const int count=WiFi.scanComplete();
+    if(count==WIFI_SCAN_RUNNING){wifiWizardReply(request,202,"{\"scanning\":true}");return;}
+    if(!wifiWizardScanStarted || count<0){wifiWizardReply(request,503,"{\"error\":\"Bitte die WLAN-Suche erneut starten.\"}");return;}
+    String json="{\"scanning\":false,\"networks\":[";int added=0;
+    // Driver results are RSSI sorted; de-duplicate access points with the same SSID.
+    for(int i=0;i<count && added<30;++i){
+      String ssid=WiFi.SSID(i);if(ssid.length()==0)continue;
+      bool duplicate=false;for(int j=0;j<i;++j)if(WiFi.SSID(j)==ssid){duplicate=true;break;}
+      if(duplicate)continue;
+      wifi_auth_mode_t auth=WiFi.encryptionType(i);
+      String reason;
+      if(!wifiWizardField(ssid,29,true))reason="WLAN-Name zu lang (max. 29 Bytes) oder mit Steuerzeichen";
+      else if(!wifiWizardAuthSupported(auth))reason="Sicherheitsmodus nicht vom Assistenten unterstützt";
+      bool supported=reason.isEmpty();
+      if(added++)json+=',';
+      json+="{\"ssid\":"+wifiWizardJson(ssid)+",\"rssi\":"+String(WiFi.RSSI(i))+",\"open\":"+(auth==WIFI_AUTH_OPEN?"true":"false")+",\"supported\":"+(supported?"true":"false")+",\"auth\":"+String((int)auth)+",\"reason\":"+wifiWizardJson(reason)+"}";
+    }
+    json+="]}";wifiWizardReply(request,200,json);
+  });
+  webserver.on("/wifi/save",HTTP_POST,[](AsyncWebServerRequest *request){
+    if(!wifiWizardAllowed(request))return;
+    if(!request->hasHeader("X-KinderRadio-Wifi") || request->getHeader("X-KinderRadio-Wifi")->value()!="1") {wifiWizardReply(request,403,"{\"error\":\"Bitte über den WLAN-Assistenten speichern.\"}");return;}
+    if(wifiWizardRebootAt){wifiWizardReply(request,409,"{\"error\":\"Das Radio startet gerade neu.\"}");return;}
+    if(WiFi.scanComplete()==WIFI_SCAN_RUNNING){wifiWizardReply(request,409,"{\"error\":\"Bitte warten, bis die WLAN-Suche abgeschlossen ist.\"}");return;}
+    if(!request->hasParam("ssid",true) || !request->hasParam("pass",true)){wifiWizardReply(request,400,"{\"error\":\"WLAN-Name oder Passwort fehlt.\"}");return;}
+    String ssid=request->getParam("ssid",true)->value(), pass=request->getParam("pass",true)->value();
+    if(!wifiWizardField(ssid,29,true)||!wifiWizardField(pass,39,false)){wifiWizardReply(request,400,"{\"error\":\"Ungültige Zugangsdaten: maximal 29 Bytes für den Namen und 39 für das Passwort, keine Steuerzeichen.\"}");return;}
+    if(!SPIFFS.exists("/data"))SPIFFS.mkdir("/data");
+    const char *temp="/data/wifi-wizard.tmp", *backup="/data/wifi-wizard.bak";
+    WizardWifiEntry entries[5] = {}; size_t entryCount=0;
+    if(SPIFFS.exists(SSIDS_PATH)) {
+      File oldFile=SPIFFS.open(SSIDS_PATH,"r");
+      if(!oldFile || oldFile.size()>512) {
+        if(oldFile)oldFile.close();
+        wifiWizardReply(request,500,"{\"error\":\"Die vorhandene WLAN-Liste konnte nicht gelesen werden. Sie wurde nicht verändert.\"}");return;
+      }
+      bool valid=true;
+      while(oldFile.available()) {
+        String line=oldFile.readStringUntil('\n');
+        if(line.endsWith("\r"))line.remove(line.length()-1);
+        if(!line.length())continue;
+        int tab=line.indexOf('\t');
+        if(tab<0 || line.indexOf('\t',tab+1)>=0 || entryCount==5){valid=false;break;}
+        String oldSsid=line.substring(0,tab),oldPass=line.substring(tab+1);
+        if(!wifiWizardField(oldSsid,29,true)||!wifiWizardField(oldPass,39,false)){valid=false;break;}
+        // Normalize duplicate names in legacy CSV files without consuming another slot.
+        if(!wizardWifiAppend(entries,entryCount,oldSsid.c_str(),oldPass.c_str())){valid=false;break;}
+      }
+      oldFile.close();
+      if(!valid){wifiWizardReply(request,400,"{\"error\":\"Die vorhandene WLAN-Liste ist ungültig. Bitte zuerst über das Webboard prüfen. Sie wurde nicht verändert.\"}");return;}
+    }
+    const int selected=wizardWifiUpsert(entries,entryCount,ssid.c_str(),pass.c_str());
+    if(selected<0){wifiWizardReply(request,400,"{\"error\":\"Die WLAN-Liste konnte nicht ergänzt werden.\"}");return;}
+    String data;
+    for(size_t i=0;i<entryCount;++i)data+=String(entries[i].ssid)+'\t'+entries[i].password+'\n';
+    File file=SPIFFS.open(temp,"w");
+    bool written=false;if(file){written=file.print(data)==data.length();file.flush();file.close();}
+    File check=SPIFFS.open(temp,"r");bool verified=check && check.readString()==data;if(check)check.close();
+    if(!written||!verified){SPIFFS.remove(temp);wifiWizardReply(request,500,"{\"error\":\"Speichern fehlgeschlagen. Die bisherigen Daten bleiben erhalten.\"}");return;}
+    const bool hadOld=SPIFFS.exists(SSIDS_PATH);
+    if(hadOld){
+      if(SPIFFS.exists(backup)&&!SPIFFS.remove(backup)){SPIFFS.remove(temp);wifiWizardReply(request,500,"{\"error\":\"Sicherungsdatei konnte nicht vorbereitet werden.\"}");return;}
+      if(!SPIFFS.rename(SSIDS_PATH,backup)){SPIFFS.remove(temp);wifiWizardReply(request,500,"{\"error\":\"Bisherige WLAN-Datei konnte nicht gesichert werden.\"}");return;}
+    }
+    if(!SPIFFS.rename(temp,SSIDS_PATH)){
+      if(hadOld)SPIFFS.rename(backup,SSIDS_PATH);
+      wifiWizardReply(request,500,"{\"error\":\"Speichern fehlgeschlagen. Bitte erneut versuchen.\"}");return;
+    }
+    SPIFFS.remove(backup);
+    config.setLastSSID(selected+1); // Try the selected network first after reboot.
+    wifiWizardReply(request,200,"{\"message\":\"Gespeichert. Das Radio startet neu und versucht, sich mit deinem WLAN zu verbinden. Falls kein gespeichertes WLAN erreichbar ist, erscheint wieder das KinderRadio-WLAN.\"}");
+    wifiWizardRebootAt=millis()+2500;
+  });
+  // This bundled server matches parent paths too: specific API routes must come first.
+  webserver.on("/wifi/",HTTP_GET,[](AsyncWebServerRequest *request){request->redirect("/wifi");});
+  webserver.on("/wifi",HTTP_GET,[](AsyncWebServerRequest *request){
+    if(!wifiWizardAllowed(request)) return;
+    AsyncWebServerResponse *response=request->beginResponse_P(200,"text/html; charset=utf-8",wifiWizardPage);
+    response->addHeader("Cache-Control","no-store");request->send(response);
+  });
+  webserver.on("/wlan",HTTP_GET,[](AsyncWebServerRequest *request){
+    if(!wifiWizardAllowed(request)) return;
+    AsyncWebServerResponse *response=request->beginResponse_P(200,"text/html; charset=utf-8",wifiWizardPage);
+    response->addHeader("Cache-Control","no-store");request->send(response);
+  });
+  webserver.on("/wlan/",HTTP_GET,[](AsyncWebServerRequest *request){request->redirect("/wlan");});
+
+}
+
 bool NetServer::begin(bool quiet) {
   if(network.status==SDREADY) return true;
   if(!quiet) Serial.print("##[BOOT]#\tnetserver.begin\t");
@@ -78,7 +217,14 @@ bool NetServer::begin(bool quiet) {
   nsQueue = xQueueCreate( 20, sizeof( nsRequestParams_t ) );
   while(nsQueue==NULL){;}
 
-  webserver.on("/", HTTP_ANY, handleIndex);
+  wifiWizardRoutes();
+  webserver.on("/classic-diagnostics", HTTP_GET, [](AsyncWebServerRequest *r){r->send(200,"application/json; charset=utf-8",classicDiagnostics());});
+  webserver.on("/legacy", HTTP_GET, [](AsyncWebServerRequest *r){r->send_P(200,"text/html; charset=utf-8",index_html);});
+  webserver.on("/", HTTP_ANY, [](AsyncWebServerRequest *r){
+    if(r->params()>0){handleIndex(r);return;}
+    String host = WiFi.status()==WL_CONNECTED ? WiFi.localIP().toString() : WiFi.softAPIP().toString();
+    r->redirect("http://"+host+":8080/");
+  });
   webserver.onNotFound(handleNotFound);
   webserver.onFileUpload(handleUpload);
 
@@ -322,6 +468,7 @@ void NetServer::processQueue(){
 }
 
 void NetServer::loop() {
+  if(wifiWizardRebootAt && (int32_t)(millis()-wifiWizardRebootAt)>=0) ESP.restart();
   if(network.status==SDREADY) return;
   if (shouldReboot) {
     Serial.println("Rebooting...");

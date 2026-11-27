@@ -42,7 +42,40 @@ char* utf8Rus(const char* str, bool uppercase) {
 #endif
   for (int i = 0; str[i] && outPos < BUFLEN - 1; i++) {
     uint8_t c = (uint8_t)str[i];
-    if (c == 0xD0 && str[i+1]) {
+    // Latin-1: ä ö ü Ä Ö Ü ß é É
+    if (c == 0xE4) {
+      out[outPos++] = uppercase ? 0x8E : 0x84;
+    } else if (c == 0xF6) {
+      out[outPos++] = uppercase ? 0x99 : 0x94;
+    } else if (c == 0xFC) {
+      out[outPos++] = uppercase ? 0x9A : 0x81;
+    } else if (c == 0xC4) {
+      out[outPos++] = 0x8E;
+    } else if (c == 0xD6) {
+      out[outPos++] = 0x99;
+    } else if (c == 0xDC) {
+      out[outPos++] = 0x9A;
+    } else if (c == 0xDF) {
+      out[outPos++] = 0xE1;
+    } else if (c == 0xE9) {
+      out[outPos++] = uppercase ? 0x90 : 0x82;
+    } else if (c == 0xC9) {
+      out[outPos++] = 0x90;
+    } else if (c == 0xC3 && str[i+1]) {
+      uint8_t n=(uint8_t)str[++i];
+      switch(n){
+        case 0xA4: out[outPos++]=uppercase?0x8E:0x84; break;
+        case 0xB6: out[outPos++]=uppercase?0x99:0x94; break;
+        case 0xBC: out[outPos++]=uppercase?0x9A:0x81; break;
+        case 0x84: out[outPos++]=0x8E; break;
+        case 0x96: out[outPos++]=0x99; break;
+        case 0x9C: out[outPos++]=0x9A; break;
+        case 0x9F: out[outPos++]=0xE1; break;
+        case 0xA9: out[outPos++]=uppercase?0x90:0x82; break;
+        case 0x89: out[outPos++]=0x90; break;
+        default: out[outPos++]='?'; break;
+      }
+    } else if (c == 0xD0 && str[i+1]) {
       uint8_t n = (uint8_t)str[++i];
       if (n == 0x81) {                  // Ё
       #if defined(DSP_LCD) && !defined(LCD_RUS)

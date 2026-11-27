@@ -520,7 +520,7 @@ The connection tables are located here https://github.com/e2002/yoradio#connecti
   #define CONNECTION_TIMEOUT_SSL    5700
 #endif
 #ifndef apSsid
-  #define apSsid      "yoRadioAP"
+  #define apSsid      "KinderRadio"
 #endif
 #ifndef apPassword
   #define apPassword  "12345987"

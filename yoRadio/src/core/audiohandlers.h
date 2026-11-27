@@ -22,7 +22,7 @@ void audio_info(const char *info) {
   }
   char* ici; char b[20]={0};
   if ((ici = strstr(info, "BitRate: ")) != NULL) {
-    strlcpy(b, ici + 9, 50);
+    strlcpy(b, ici + 9, sizeof(b));
     audio_bitrate(b);
   }
 }
@@ -105,11 +105,13 @@ void audio_id3data(const char *info){  //id3 metadata
 }
 
 void audio_eof_mp3(const char *info){  //end of file
+    if(classicEOF()) return;
     config.sdResumePos = 0;
     player.next();
 }
 
 void audio_eof_stream(const char *info){
+  if(classicEOF()) return;
   player.sendCommand({PR_STOP, 0});
   if(!player.resumeAfterUrl) return;
   if (config.getMode()==PM_WEB){

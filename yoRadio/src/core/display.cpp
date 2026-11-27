@@ -5,6 +5,7 @@
 #include "config.h"
 #include "display.h"
 #include "player.h"
+#include "classic.h"
 #include "network.h"
 #include "netserver.h"
 #include "timekeeper.h"
@@ -109,8 +110,6 @@ void Display::init() {
   displayQueue=NULL;
   displayQueue = xQueueCreate( 5, sizeof( requestParams_t ) );
   while(displayQueue==NULL){;}
-  _createDspTask();
-  while(!_bootStep==0) { delay(10); }
   //_pager.begin();
   //_bootScreen();
   _pager = new Pager();
@@ -121,6 +120,8 @@ void Display::init() {
   _meta = new ScrollWidget();
   _title1 = new ScrollWidget();
   _plcurrent = new ScrollWidget();
+  // Publish fully constructed display objects before starting the other core.
+  _createDspTask();
   Serial.println("done");
 }
 
@@ -246,7 +247,21 @@ void Display::_buildPager(){
 }
 
 void Display::_apScreen() {
-  if(_boot) _pager->removePage(_boot);
+  // Allow the next local playback request to switch away from the AP page.
+  _mode=STATIONS;
+  if(_boot) { _pager->removePage(_boot); _boot=nullptr; _bootstring=nullptr; }
+  dsp.setScrollId(NULL);
+#if DSP_MODEL==DSP_SH1106
+  _boot = new Page();
+  const String ip=WiFi.softAPIP().toString();
+  const String lines[]={"KinderRadio AP",String("SSID: ")+apSsid,String("PW: ")+apPassword,"WLAN-Einstellungen:",ip+"/wlan"};
+  for(size_t i=0;i<sizeof(lines)/sizeof(lines[0]);i++){
+    WidgetConfig lineConf={0,(uint16_t)(i*10),1,WA_LEFT};
+    auto line=new TextWidget(lineConf,64,false,config.theme.title1,config.theme.background);
+    line->setText(lines[i].c_str());_boot->addWidget(line);
+  }
+  _pager->addPage(_boot);_pager->setPage(_boot);return;
+#endif
   #ifndef DSP_LCD
     _boot = new Page();
     #if DSP_MODEL!=DSP_NOKIA5110
@@ -257,13 +272,13 @@ void Display::_apScreen() {
       #endif
     #endif
     ScrollWidget *bootTitle = (ScrollWidget*) &_boot->addWidget(new ScrollWidget("*", apTitleConf, config.theme.meta, config.theme.metabg));
-    bootTitle->setText("ёRadio AP Mode");
+    bootTitle->setText("KinderRadio AP Mode");
     TextWidget *apname = (TextWidget*) &_boot->addWidget(new TextWidget(apNameConf, 30, false, config.theme.title1, config.theme.background));
-    apname->setText(LANG::apNameTxt);
+    apname->setText("WLAN Name: (SSID)");
     TextWidget *apname2 = (TextWidget*) &_boot->addWidget(new TextWidget(apName2Conf, 30, false, config.theme.clock, config.theme.background));
     apname2->setText(apSsid);
     TextWidget *appass = (TextWidget*) &_boot->addWidget(new TextWidget(apPassConf, 30, false, config.theme.title1, config.theme.background));
-    appass->setText(LANG::apPassTxt);
+    appass->setText("WLAN Passwort");
     TextWidget *appass2 = (TextWidget*) &_boot->addWidget(new TextWidget(apPass2Conf, 30, false, config.theme.clock, config.theme.background));
     appass2->setText(apPassword);
     ScrollWidget *bootSett = (ScrollWidget*) &_boot->addWidget(new ScrollWidget("*", apSettConf, config.theme.title2, config.theme.background));
@@ -276,10 +291,12 @@ void Display::_apScreen() {
 }
 
 void Display::_start() {
-  if(_boot) _pager->removePage(_boot);
+  if(_boot) { _pager->removePage(_boot); _boot=nullptr; _bootstring=nullptr; }
   #ifdef USE_NEXTION
     nextion.wake();
   #endif
+  // Local RFID playlists can start even when the setup AP is active.
+  _buildPager();
   if (network.status != CONNECTED && network.status != SDREADY) {
     _apScreen();
     #ifdef USE_NEXTION
@@ -292,7 +309,6 @@ void Display::_start() {
     //nextion.putcmd("page player");
     nextion.start();
   #endif
-  _buildPager();
   _mode = PLAYER;
   config.setTitle(LANG::const_PlReady);
   
@@ -329,7 +345,7 @@ void Display::_swichMode(displayMode_e newmode) {
     //nextion.swichMode(newmode);
     nextion.putRequest({NEWMODE, newmode});
   #endif
-  if (newmode == _mode || (network.status != CONNECTED && network.status != SDREADY)) return;
+  if (newmode == _mode || (network.status != CONNECTED && network.status != SDREADY && !classicActive())) return;
   _mode = newmode;
   dsp.setScrollId(NULL);
   if (newmode == PLAYER) {
@@ -409,7 +425,13 @@ void Display::putRequest(displayRequestType_e type, int payload){
   requestParams_t request;
   request.type = type;
   request.payload = payload;
-  xQueueSend(displayQueue, &request, DSQ_SEND_DELAY);
+  // An overlay can temporarily stop consuming this queue. Audio and controls
+  // must keep running even if repeated clock/volume events fill it.
+  if(xQueueSend(displayQueue,&request,0)!=pdTRUE && type!=CLOCK){
+    requestParams_t stale;
+    xQueueReceive(displayQueue,&stale,0);
+    xQueueSend(displayQueue,&request,0);
+  }
   #ifdef USE_NEXTION
     nextion.putRequest(request);
   #endif
@@ -446,6 +468,10 @@ void Display::loop() {
     return;
   }
   if(displayQueue==NULL || _locked) return;
+  static bool classicWasVisible=false;
+  if(classicDraw()){classicWasVisible=true;return;}
+  if(classicWasVisible){classicWasVisible=false;if(network.status==SOFT_AP&&!classicActive()){_apScreen();}else{_mode=STATIONS;_swichMode(PLAYER);_pager->setPage(pages[PG_PLAYER]);}}
+  if(ready() && _titleDirty.exchange(false)) _title();
   _pager->loop();
 #ifdef USE_NEXTION
   nextion.loop();
@@ -539,6 +565,7 @@ void Display::loop() {
       }
   }
 
+  classicDrawBattery();
   dsp.loop();
 /*
   #if I2S_DOUT==255

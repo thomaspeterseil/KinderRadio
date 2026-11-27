@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#176b60"><meta name="description" content="KinderRadio per USB installieren und einrichten.">
+<title>Installation · KinderRadio</title>
+<link rel="stylesheet" href="assets/style.css">
+<script type="module" src="assets/install.js"></script>
+</head>
+<body>
+<header><a class="brand" href="https://kinderradio.eu/" aria-label="KinderRadio Startseite"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="13" width="32" height="23" rx="6"/><path d="m9 13 22-9"/><circle cx="15" cy="25" r="6"/><path d="M26 22h5m-5 6h5"/></svg>KinderRadio</a><span>Installation</span></header>
+<main>
+<section class="intro"><p class="eyebrow">DEIN RADIO. DEINE INHALTE.</p><h1>Einstecken.<br>Einrichten. Anhören.</h1><p class="lead">Die Software für dein KinderRadio mit ESP32-S3-Zero (RC522 an RX/GPIO44 und TX/GPIO43) – direkt über USB installieren.</p><span class="chip">KinderRadio Classic · optional mit RC522-RFID</span></section>
+<section class="install card" aria-labelledby="install-title"><div class="section-top"><h2 id="install-title">KinderRadio installieren</h2><span id="version" class="badge">2.1.10</span></div>
+<p>Verbinde dein Radio mit einem USB-Datenkabel mit deinem Computer. Öffne diese Seite vorzugsweise in Chrome oder Edge.</p>
+<div class="notice" id="release-status" role="status" aria-live="polite">Firmware-Paket wird geprüft …</div>
+<p id="browser-status" class="small"></p>
+<div id="installer"><button disabled>Firmware wird geprüft …</button></div>
+<noscript><p>Bitte JavaScript aktivieren, um den USB-Flasher verwenden zu können.</p></noscript>
+<p class="small">Eine vollständige Installation kann vorhandene Einstellungen, WLAN-Zugänge und Senderlisten überschreiben. Sichere diese vorher über das Webinterface deines Radios.</p>
+</section>
+<section aria-labelledby="steps-title"><h2 id="steps-title">In drei Schritten</h2><div class="steps">
+<article class="card"><span class="number">01</span><h3>Verbinden</h3><p>Radio per USB anschließen. Andere Programme schließen, die den seriellen Anschluss verwenden.</p></article>
+<article class="card"><span class="number">02</span><h3>Installieren</h3><p>„Mit Radio verbinden“ wählen und den USB-Anschluss auswählen. Das Kabel während der Installation eingesteckt lassen.</p></article>
+<article class="card"><span class="number">03</span><h3>WLAN einrichten</h3><p>Nach der Installation dem WLAN <strong>KinderRadio</strong> beitreten. Passwort: <code>12345987</code>. Anschließend den WLAN-Assistenten öffnen.</p><a href="http://192.168.4.1/wlan">WLAN-Assistent öffnen ↗</a><p class="small">Nur erreichbar, während du mit dem WLAN des Radios verbunden bist.</p></article>
+</div></section>
+<section class="card" aria-labelledby="features-title"><p class="eyebrow">KINDERRADIO 2.1.10</p><h2 id="features-title">Mehr Möglichkeiten für dein Radio</h2><p>Die Erweiterungen sind implementiert und die Firmware ist kompiliert. Eine Prüfung dieses Builds am realen ESP32-S3 steht noch aus. Bitte zuerst an deinem eigenen Radio prüfen.</p><div class="features"><div><h3>Musik auf SD</h3><p>Dateien und Verzeichnisse hochladen, Ordner verwalten, Playlists erstellen und ganze Ordner abspielen.</p></div><div><h3>Podcasts</h3><p>Podcasts und lokale MP3s per Encoder pausieren und fortsetzen. Geeignete Podcast-Downloads laufen während der Wiedergabe und auch in der Pause weiter.</p></div><div><h3>Radio &amp; WLAN</h3><p>Moderne Senderverwaltung, LiveATC-Kompatibilität und ein WLAN-Assistent mit bis zu fünf gespeicherten Netzen.</p></div><div><h3>Anzeige &amp; Zeit</h3><p>Verbindungsstatus, Wiedergabesymbol und Pausenanzeige; deutsche Zeichen, österreichische Zeit und eine aktivierbare Akkuanzeige.</p></div></div><a href="https://streamurl.link/" target="_blank" rel="noopener noreferrer">Stream-Adresse suchen ↗</a></section>
+<section class="help"><h2>Häufige Fragen</h2><details><summary>Was sollte ich vor der Installation beachten?</summary><p>Build und Softwareprüfungen wurden durchgeführt. Display, SD-Karte, Netzwerkverhalten, Akku und Wiedergabe sind noch nicht am tatsächlichen Gerät geprüft. Vor dem Flashen WLAN- und Senderdaten sichern. Diese vollständige Installation überschreibt das Webdateisystem.</p></details><details><summary>Geht das auch mit meinem Smartphone?</summary><p>Für diesen USB-Flasher verwende bitte einen Computer mit einem Browser, der Web Serial unterstützt. Das spätere Webinterface des Radios lässt sich auch mit dem Smartphone bedienen.</p></details><details><summary>Es wird kein USB-Anschluss angezeigt.</summary><p>Prüfe, ob das Kabel Daten übertragen kann. Schließe den seriellen Monitor und andere Flash-Programme. Die BOOT-/RESET-Prozedur hängt vom ESP32-S3-Board ab.</p></details><details><summary>Brauche ich die Akku-Widerstände schon?</summary><p>Für den Radiobetrieb nicht. Die Akkumessung wird erst nach Anschluss des passenden Spannungsteilers im Webinterface aktiviert.</p></details></section>
+</main><footer><a href="source.zip">Quellcode und verwendete Bibliotheken</a> · KinderRadio · <a href="https://kinderradio.eu/">Zur Webseite</a> · Softwarebasis <a href="https://github.com/e2002/yoradio">yoRadio</a> · <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a></footer>
+<footer class="card"><a href="licenses.html">Über KinderRadio und Lizenzen</a> · <a href="source.zip">Quellcode dieser Version</a></footer>
+</body></html>

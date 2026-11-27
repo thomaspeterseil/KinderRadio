@@ -1,0 +1,27 @@
+Sketch uses 1845924 bytes (93%) of program storage space. Maximum is 1966080 bytes.
+Global variables use 72136 bytes (22%) of dynamic memory, leaving 255544 bytes for local variables. Maximum is 327680 bytes.
+
+Used library         Version Path
+SPI                  3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1/libraries/SPI
+FS                   3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1/libraries/FS
+WiFi                 3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1/libraries/WiFi
+Networking           3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1/libraries/Network
+Wire                 3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1/libraries/Wire
+NetworkClientSecure  3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1/libraries/NetworkClientSecure
+SD                   3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1/libraries/SD
+SD_MMC               3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1/libraries/SD_MMC
+SPIFFS               3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1/libraries/SPIFFS
+FFat                 3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1/libraries/FFat
+EEPROM               3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1/libraries/EEPROM
+Adafruit GFX Library 1.12.0  <REPOSITORY>/libraries/Adafruit_GFX_Library
+Adafruit BusIO       1.17.0  <REPOSITORY>/libraries/Adafruit_BusIO
+Adafruit SH110X      2.1.12  <REPOSITORY>/libraries/Adafruit_SH110X
+WebServer            3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1/libraries/WebServer
+HTTPClient           3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1/libraries/HTTPClient
+ArduinoJson          7.3.1   <REPOSITORY>/libraries/ArduinoJson
+Preferences          3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1/libraries/Preferences
+Update               3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1/libraries/Update
+ESPmDNS              3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1/libraries/ESPmDNS
+
+Used platform Version Path
+esp32:esp32   3.1.1   <ARDUINO_DATA>/packages/esp32/hardware/esp32/3.1.1

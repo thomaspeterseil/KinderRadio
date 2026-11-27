@@ -3,6 +3,7 @@
 #include "controls.h"
 #include "config.h"
 #include "player.h"
+#include "classic.h"
 #include "display.h"
 #include "network.h"
 #include "netserver.h"
@@ -17,9 +18,12 @@ int lpId = -1;
 #endif
 
 #define ISPUSHBUTTONS BTN_LEFT!=255 || BTN_CENTER!=255 || BTN_RIGHT!=255 || ENC_BTNB!=255 || BTN_UP!=255 || BTN_DOWN!=255 || ENC2_BTNB!=255 || BTN_MODE!=255
+#ifndef ENC_BUTTON_INTERNALPULLUP
+#define ENC_BUTTON_INTERNALPULLUP ENC_INTERNALPULLUP
+#endif
 #if ISPUSHBUTTONS
 #include "../OneButton/OneButton.h"
-OneButton button[] {{BTN_LEFT, true, BTN_INTERNALPULLUP}, {BTN_CENTER, true, BTN_INTERNALPULLUP}, {BTN_RIGHT, true, BTN_INTERNALPULLUP}, {ENC_BTNB, true, ENC_INTERNALPULLUP}, {BTN_UP, true, BTN_INTERNALPULLUP}, {BTN_DOWN, true, BTN_INTERNALPULLUP}, {ENC2_BTNB, true, ENC2_INTERNALPULLUP}, {BTN_MODE, true, BTN_INTERNALPULLUP}};
+OneButton button[] {{BTN_LEFT, true, BTN_INTERNALPULLUP}, {BTN_CENTER, true, BTN_INTERNALPULLUP}, {BTN_RIGHT, true, BTN_INTERNALPULLUP}, {ENC_BTNB, true, ENC_BUTTON_INTERNALPULLUP}, {BTN_UP, true, BTN_INTERNALPULLUP}, {BTN_DOWN, true, BTN_INTERNALPULLUP}, {ENC2_BTNB, true, ENC2_INTERNALPULLUP}, {BTN_MODE, true, BTN_INTERNALPULLUP}};
 constexpr uint8_t nrOfButtons = sizeof(button) / sizeof(button[0]);
 #endif
 
@@ -86,6 +90,10 @@ void IRAM_ATTR readEncoder2ISR()
 #endif
 
 void initControls() {
+#if ENC_BTNB!=255
+  // Configure SW again after Arduino startup, not only in the global constructor.
+  pinMode(ENC_BTNB, ENC_BUTTON_INTERNALPULLUP ? INPUT_PULLUP : INPUT);
+#endif
   
 #if ENC_BTNL!=255
   encoder.begin();
@@ -117,6 +125,7 @@ void initControls() {
       onBtnLongPressStop((int)p);
     }, (void*)i);
     button[i].setClickTicks(BTN_CLICK_TICKS);
+    if(i==3) button[i].setDebounceTicks(25);
     button[i].setPressTicks(BTN_PRESS_TICKS);
   }
 #endif
@@ -148,6 +157,7 @@ void loopControls() {
   for (unsigned i = 0; i < nrOfButtons; i++)
   {
     if ((i == 0 && BTN_LEFT == 255) || (i == 1 && BTN_CENTER == 255) || (i == 2 && BTN_RIGHT == 255) || (i == 3 && ENC_BTNB == 255) || (i == 4 && BTN_UP == 255) || (i == 5 && BTN_DOWN == 255) || (i == 6 && ENC2_BTNB == 255)) continue;
+    if(i==3) button[i].setClickTicks(classicMenuOpen()?0:BTN_CLICK_TICKS);
     button[i].tick();
     if (lpId >= 0) {
       if (DSP_MODEL == DSP_DUMMY && (lpId == 4 || lpId == 5)) continue;
@@ -164,9 +174,12 @@ void loopControls() {
 }
 #if ENC_BTNL!=255 || ENC2_BTNL!=255
 void encodersLoop(yoEncoder *enc, bool first){
-  if (network.status != CONNECTED && network.status!=SDREADY) return;
+  if (network.status != CONNECTED && network.status!=SDREADY && !classicActive()) {
+    int8_t delta=enc->encoderChanged();if(first&&delta)classicTurn(delta);return;
+  }
   if(display.mode()==LOST) return;
   int8_t encoderDelta = enc->encoderChanged();
+  if(first && encoderDelta && classicTurn(encoderDelta)) return;
   if (encoderDelta!=0)
   {
     uint8_t encBtnState = digitalRead(first?ENC_BTNB:ENC2_BTNB);
@@ -360,6 +373,7 @@ void irLoop() {
 #endif // if IR_PIN!=255
 
 void onBtnLongPressStart(int id) {
+  if((controlEvt_e)id==EVT_ENCBTNB){classicMenu();return;}
   switch ((controlEvt_e)id) {
     case EVT_BTNLEFT:
     case EVT_BTNRIGHT:
@@ -478,6 +492,7 @@ void controlsEvent(bool toRight, int8_t volDelta) {
 }
 
 void onBtnClick(int id) {
+  if((controlEvt_e)id==EVT_ENCBTNB && classicClick()) return;
   bool passBnCenter = (controlEvt_e)id==EVT_BTNCENTER || (controlEvt_e)id==EVT_ENCBTNB || (controlEvt_e)id==EVT_ENC2BTNB;
   controlEvt_e btnid = static_cast<controlEvt_e>(id);
   pm.on_btn_click(btnid);
@@ -559,6 +574,7 @@ void onBtnClick(int id) {
 }
 
 void onBtnDoubleClick(int id) {
+  if((controlEvt_e)id==EVT_ENCBTNB){classicMenu();return;}
   if (display.mode() == SCREENSAVER || display.mode() == SCREENBLANK) {
     display.putRequest(NEWMODE, PLAYER);
     return;

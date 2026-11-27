@@ -1,0 +1,387 @@
+[
+  {
+    "path": "yoRadio/data/www/classic.html.gz",
+    "kind": "added",
+    "sha256": "28b6d86fa24421ea41d12d1d5cfb158f8f70b729b6be7a9808fe610b6d7c6514",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/data/www/dragpl.js.gz",
+    "kind": "changed",
+    "sha256": "9119e35255926675be9d6ccbfc99f1399f903b67f13d89a3423ae1edbb20dacc",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/data/www/ir.css.gz",
+    "kind": "changed",
+    "sha256": "4647df0704da45fa38aa85fdaf276ece27b55021a17e0000c77b7f025e644c4d",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/data/www/ir.js.gz",
+    "kind": "changed",
+    "sha256": "2b11c002df895ad85839f1978f27e560ed43c08696abe391155ba7d7a7af4e60",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/data/www/irrecord.html.gz",
+    "kind": "changed",
+    "sha256": "1e55605acb59b883ee09d970ca66d22193e058df991ba94134de3ee5627521c6",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/data/www/logo.svg.gz",
+    "kind": "changed",
+    "sha256": "52f38c86e4259fc38814d75c3a65c09f583fa9f82954a730f82de334bf7ee41b",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/data/www/options.html.gz",
+    "kind": "changed",
+    "sha256": "b56b5cdd0a1ef26c9a480f49c9f20ca8d665a925f254f65bee353935209df78b",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/data/www/player.html.gz",
+    "kind": "changed",
+    "sha256": "4ae9555a35d24fbf452a671622c589562aececaeea81218665b76e63dd456f6e",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/data/www/script.js.gz",
+    "kind": "changed",
+    "sha256": "451018ebcc1bd3c75d005fc4e96c0e5bc6e968b4ecd2b69f7f9fa1d11a9827f1",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/data/www/style.css.gz",
+    "kind": "changed",
+    "sha256": "080a82274cbaf9850539b30610a77a388b4d66ea5f56877bbf87ba9be6f8076c",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/data/www/updform.html.gz",
+    "kind": "changed",
+    "sha256": "a37576e83878745c52ba37ccda886d00131928a4bb5a5412d2a33edd2d5dc881",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/locale/displayL10n_custom.h",
+    "kind": "added",
+    "sha256": "e94f39623809a1a810f16e3b10ee34ce2e917afbee4f17ddfb558a4b253fe22e",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/locale/displayL10n_en.h",
+    "kind": "changed",
+    "sha256": "61c81fa1c3a2b0932a83ef8efcf79a84db6e1f12706950d501eeec130048e10c",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/locale/displayL10n_ru.h",
+    "kind": "changed",
+    "sha256": "41994368063226c10dbdc1ad069bca7020ca50e70d8df52d92305a73b2b3deec",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/myoptions.h",
+    "kind": "changed",
+    "sha256": "9bb045dae148299c8562ac6147ed8ea94fddcf24179a16ad0a880bd82957e655",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/MFRC522/MFRC522.cpp",
+    "kind": "added",
+    "sha256": "af4beabba71b0f0a57e662388f57919883649952e5727974326f0d900039526c",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/MFRC522/MFRC522.h",
+    "kind": "added",
+    "sha256": "f89dc0fd87ee32bb4b0a821b4aaf5d987e7d13c4317adab4a262919a699279e6",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/MFRC522/UNLICENSE",
+    "kind": "added",
+    "sha256": "b5065838cbac452dfc855ba6e6e031481ad2c68406f70d21ead9321374653e6c",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/MFRC522/deprecated.h",
+    "kind": "added",
+    "sha256": "71a0b9ba0394cba3456f2ac4036def1f80f90a1fc0ea87fc085366909c737de2",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/MFRC522/require_cpp11.h",
+    "kind": "added",
+    "sha256": "8699f331ace2dd84009e4e93395c7e0bb3a5d93b3fc9cb67ae4fefd7f3b78a25",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/audioI2S/Audio.cpp",
+    "kind": "changed",
+    "sha256": "83c1a011a527bd80fec694dc6c64278c9ae905df0adf58761211a5169bc856ff",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/audioI2S/AudioEx.h",
+    "kind": "changed",
+    "sha256": "9a4bbac21c2607b130b4191b1a34b9d981d6ee786b528d75d3b1f7740fa4db8e",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/audioI2S/mp3_decoder/mp3_decoder.cpp",
+    "kind": "changed",
+    "sha256": "95129256b9b5eeca342abb08be62e78a43a2b0eafc07e9c37cf07ecdeb3db0e1",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/audioI2S/stream_connection.h",
+    "kind": "added",
+    "sha256": "c67e82b2a2b7513e8c165b3303151d2d8041e000341f2665d2b6b2d89d6025f2",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/audiohandlers.h",
+    "kind": "changed",
+    "sha256": "f2fa2eac8f98b05aafa8dfa1ba1ed8a637dba164375707cd5619ad4eaf6c9e86",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/classic.cpp",
+    "kind": "added",
+    "sha256": "e98fa84ac34d97b6a230e49ebba7d2b5f4f718966eb70f21d4d3b528d8d31539",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/classic.h",
+    "kind": "added",
+    "sha256": "d430df127d3fde01138e475c7b3f309b6a225751f5271ce1893542b6e6a3ade8",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/classic_page.h",
+    "kind": "added",
+    "sha256": "c88db6c59bae7612fcc76fcca92240b57e5e182f83814eb421b5df1b18e14d41",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/classic_paths.h",
+    "kind": "added",
+    "sha256": "7e0ebc690c61b36d9a3192dbae74d1e620af6ce3300103b2d10114b9281c822f",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/config.cpp",
+    "kind": "changed",
+    "sha256": "a6748312965ee409663b55db3451284c91be04c45e4ad276356cb373d8845189",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/config.h",
+    "kind": "changed",
+    "sha256": "79b0b1721910145801ab2ba0d7c21d5b55e844624774b31583642f77c70e57bf",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/controls.cpp",
+    "kind": "changed",
+    "sha256": "f332ede432406421ed906cb2e1df770009882a020c564bbd35c1bf758ef6b4a7",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/display.cpp",
+    "kind": "changed",
+    "sha256": "4003dfbb9b50fb47b962e23988b70ecdd1628f46534075eec00386a0d13a68de",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/display.h",
+    "kind": "changed",
+    "sha256": "f3e974ea5b4ea2e23522c40cf76a1207c7e5fdb746a3ca17c78072b7d5e535f7",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/netserver.cpp",
+    "kind": "changed",
+    "sha256": "35fa143cecda34d089b872298fabbb0d9ce4f02e27a62a3378266bd25d2944b5",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/netserver.h",
+    "kind": "changed",
+    "sha256": "5dbb7599bf788c48b6d6b45010f1a19be64592b47a8cc66bb268171c5435245c",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/network.cpp",
+    "kind": "changed",
+    "sha256": "194c4e2633a4516e4d9ce54f9cbc2634f478cca72ffa22e189a4dc99cb18b642",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/player.cpp",
+    "kind": "changed",
+    "sha256": "9b026ca5908aa23d6bdc6edbb59a05420244e9095e8bca0fa55ef033f1a31633",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/player.h",
+    "kind": "changed",
+    "sha256": "f666fa2b4319ce99f3ebb37b929e8ab8cacbe48924483aff6495c9257da2fcaa",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/podcast_reconnect.h",
+    "kind": "added",
+    "sha256": "5eb43cd7b41940e0c427278de28eeeebd86bc2fe514e1cf9ba502bffde24e279",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/progressive_policy.h",
+    "kind": "added",
+    "sha256": "32f0b31a08d5c2027b99777d3c3793cd2ec193ebbfd7ea42d9b4c5b8a592fb7b",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/rfid_helpers.h",
+    "kind": "added",
+    "sha256": "bca9c59aeb6eeb93231b429bec03d750191b0775903413e75080ca8d340d1106",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/rss_items.h",
+    "kind": "added",
+    "sha256": "4ed85e7ef5b2c2ef3bffdcbde0086db7e3e056e7537ac252b907e103dfb251f3",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/sdmanager.cpp",
+    "kind": "changed",
+    "sha256": "4d9831df356ba7871221879552f7835e1c84dd0ec19af2aeea948755107c3ea8",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/sdmanager.h",
+    "kind": "changed",
+    "sha256": "f333d21ea281d986b9cd2209c181c9fe1be9f705bb4c5bc03b174c49328848aa",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/telnet.cpp",
+    "kind": "changed",
+    "sha256": "35ae60d11c55881319d5be83e2e21f8d904aadc7460c1d3f7aaab984fdbbae44",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/wifiwizard.h",
+    "kind": "added",
+    "sha256": "6a61aaebe313f8b61bfdffc8134436c350309a333d6ccb6002b159d947fbcc3e",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/core/wifiwizardlist.h",
+    "kind": "added",
+    "sha256": "f12630ef882d7b40087b308fef7ff6f4a97e2a8b77866e8c7a28c4771c25d339",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/displays/displayLC1602.h",
+    "kind": "changed",
+    "sha256": "6e0951a768bfceedfd7e05554471edafc1e27e971bdb307d369b8c5e0b10a2a6",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/displays/tools/commongfx.h",
+    "kind": "changed",
+    "sha256": "b3257b1975ccf3d56a456451b05cff3cb838d0c1876c712ef05232ffafe9d596",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/displays/widgets/pages.cpp",
+    "kind": "changed",
+    "sha256": "a572f866bab0e6ea317fc829666b2a21332ddfc5e13f2bbe9448f2eb608cee48",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/main.cpp",
+    "kind": "changed",
+    "sha256": "540250b3a095e7f32dfdc5a5fbbf893e656123d1069e2c7b93df4729e3fe737e",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/tinyxml2/LICENSE.txt",
+    "kind": "added",
+    "sha256": "9332252e9b9e46db8285d4a3f0bf25f139bf1dca6781b956d57f2302efca6432",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/tinyxml2/tinyxml2.cpp",
+    "kind": "added",
+    "sha256": "d5a7fd2ad255d716c4d2a64d5686f90c7e27a8285c49c59a5d105cb400bdf703",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  },
+  {
+    "path": "yoRadio/src/tinyxml2/tinyxml2.h",
+    "kind": "added",
+    "sha256": "02f2389feb67fbb3efe42aaa6942034bc7d54695f357c5aac3cbd2f78a06ca4a",
+    "comparison": "user-supplied-original-archive",
+    "recorded": "2026-11-27"
+  }
+]

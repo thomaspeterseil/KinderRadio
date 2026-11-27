@@ -3,7 +3,10 @@
 
 class SDManager : public SDFS {
   public:
-    bool ready;
+    bool ready = false;
+    uint32_t mountFrequency = 0;
+    uint8_t mountAttempts = 0;
+    const char* mountError = "not_attempted";
   public:
     SDManager(FSImplPtr impl) : SDFS(impl) {}
     bool start();

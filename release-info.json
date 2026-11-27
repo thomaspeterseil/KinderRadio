@@ -1,0 +1,8 @@
+{
+  "version": "2.1.10",
+  "hardware": "ESP32-S3-Zero",
+  "fqbn": "esp32:esp32:esp32s3:PartitionScheme=min_spiffs,CDCOnBoot=cdc,PSRAM=enabled",
+  "core": "3.1.1",
+  "licenseReview": "open",
+  "hardwareVerified": false
+}

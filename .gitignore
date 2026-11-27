@@ -1,0 +1,12 @@
+.DS_Store
+__pycache__/
+*.pyc
+.build/
+dist/
+*.bin
+*.elf
+*.map
+*.zip
+.env*
+/yoRadio/data/data/*
+!/yoRadio/data/data/.gitignore
